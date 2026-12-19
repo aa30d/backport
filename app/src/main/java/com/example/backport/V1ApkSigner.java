@@ -1,7 +1,5 @@
 package com.example.backport;
 
-import android.util.Base64;
-
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -258,7 +256,20 @@ final class V1ApkSigner {
     }
 
     private static String base64(byte[] bytes) {
-        return Base64.encodeToString(bytes, Base64.NO_WRAP);
+        final char[] alphabet =
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray();
+        StringBuilder result = new StringBuilder((bytes.length + 2) / 3 * 4);
+        for (int i = 0; i < bytes.length; i += 3) {
+            int first = bytes[i] & 0xff;
+            int second = i + 1 < bytes.length ? bytes[i + 1] & 0xff : 0;
+            int third = i + 2 < bytes.length ? bytes[i + 2] & 0xff : 0;
+            result.append(alphabet[first >>> 2]);
+            result.append(alphabet[((first & 3) << 4) | (second >>> 4)]);
+            result.append(i + 1 < bytes.length
+                    ? alphabet[((second & 15) << 2) | (third >>> 6)] : '=');
+            result.append(i + 2 < bytes.length ? alphabet[third & 63] : '=');
+        }
+        return result.toString();
     }
 
     private static boolean isOldSignature(String name) {

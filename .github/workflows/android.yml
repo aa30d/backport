@@ -39,6 +39,15 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Backport CI, OU=Build, O=Backport"
 
+      - name: Test portable v1 signer
+        run: |
+          rm -rf /tmp/backport-v1-smoke
+          mkdir -p /tmp/backport-v1-smoke
+          javac -d /tmp/backport-v1-smoke \
+            app/src/main/java/com/example/backport/V1ApkSigner.java \
+            tools/V1SignerSmokeTest.java
+          java -cp /tmp/backport-v1-smoke com.example.backport.V1SignerSmokeTest
+
       - name: Build APKs
         run: |
           gradle --no-daemon clean assembleDebug assembleRelease \

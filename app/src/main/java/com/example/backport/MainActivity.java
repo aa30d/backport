@@ -5,9 +5,12 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -52,6 +55,7 @@ public final class MainActivity extends Activity {
     private int selectedMinSdk;
     private File selectedApk;
     private File patchedApk;
+    private Drawable selectedIcon;
     private String selectedName;
     private String selectionError;
     private String patchError;
@@ -135,8 +139,10 @@ public final class MainActivity extends Activity {
         sdkSpinner = new Spinner(this);
         populateSdkSpinner();
         sdkSpinner.setBackground(roundBackground(COLOR_EMERALD_PALE, dp(26), COLOR_BORDER));
-        sdkSpinner.setPadding(dp(18), 0, dp(18), 0);
-        content.addView(sdkSpinner, margins(0, 0, 0, dp(16)));
+        sdkSpinner.setMinimumHeight(dp(64));
+        sdkSpinner.setPadding(dp(20), dp(10), dp(20), dp(10));
+        sdkSpinner.setGravity(Gravity.CENTER_VERTICAL);
+        content.addView(sdkSpinner, margins(0, 0, 0, dp(18)));
 
         View spacer = new View(this);
         content.addView(spacer, new LinearLayout.LayoutParams(
@@ -368,6 +374,7 @@ public final class MainActivity extends Activity {
     private void acceptInputUri(final Uri uri) {
         selectedApk = null;
         patchedApk = null;
+        selectedIcon = null;
         selectedName = fileName(uri);
         selectionError = null;
         actionMessage = null;
@@ -378,10 +385,12 @@ public final class MainActivity extends Activity {
             public void run() {
                 try {
                     final File copied = copyInputToCache(uri);
+                    final Drawable icon = loadSelectedAppIcon(copied);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
                             selectedApk = copied;
+                            selectedIcon = icon;
                             copying = false;
                             selectionError = null;
                             showSelectionPage();
@@ -427,6 +436,23 @@ public final class MainActivity extends Activity {
             throw new IOException(error.getMessage(), error);
         }
         return destination;
+    }
+
+    /** Loads the selected package's own launcher icon without installing it. */
+    private Drawable loadSelectedAppIcon(File apk) {
+        try {
+            PackageInfo packageInfo = getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+            if (packageInfo == null || packageInfo.applicationInfo == null) {
+                return null;
+            }
+            ApplicationInfo applicationInfo = packageInfo.applicationInfo;
+            applicationInfo.sourceDir = apk.getPath();
+            applicationInfo.publicSourceDir = apk.getPath();
+            return getPackageManager().getApplicationIcon(applicationInfo);
+        } catch (Exception ignored) {
+            // A malformed or icon-less APK gets the friendly generic APK icon.
+            return null;
+        }
     }
 
     private void patchSelectedApk() {
@@ -579,7 +605,11 @@ public final class MainActivity extends Activity {
         row.setBackground(roundBackground(COLOR_EMERALD_PALE, dp(26), 0));
 
         ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_apk);
+        if (selectedIcon != null) {
+            icon.setImageDrawable(selectedIcon);
+        } else {
+            icon.setImageResource(R.drawable.ic_apk);
+        }
         icon.setContentDescription(getString(R.string.apk_icon_description));
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));

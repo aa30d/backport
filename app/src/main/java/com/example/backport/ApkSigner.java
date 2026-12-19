@@ -51,18 +51,30 @@ public final class ApkSigner {
                 new com.android.apksig.ApkSigner.SignerConfig.Builder(
                         "BACKPORT", identity.privateKey, certificates).build();
 
-        com.android.apksig.ApkSigner signer = new Builder(
-                Collections.singletonList(signerConfig))
-                .setInputApk(unsignedApk)
-                .setOutputApk(signedApk)
-                .setMinSdkVersion(Math.max(1, minSdkVersion))
-                .setV1SigningEnabled(true)
-                .setV2SigningEnabled(true)
-                .setV3SigningEnabled(false)
-                .setV4SigningEnabled(false)
-                .setOtherSignersSignaturesPreserved(false)
-                .build();
-        signer.sign();
+        // apksig's v1 implementation uses desktop sun.security PKCS#7
+        // encoders which are not available on Android. Create the portable JAR
+        // signature ourselves, then ask apksig only for the raw v2 signing block.
+        File v1Apk = new File(signedApk.getPath() + ".v1");
+        try {
+            V1ApkSigner.sign(unsignedApk, v1Apk, identity.privateKey,
+                    identity.certificate, minSdkVersion);
+            com.android.apksig.ApkSigner signer = new Builder(
+                    Collections.singletonList(signerConfig))
+                    .setInputApk(v1Apk)
+                    .setOutputApk(signedApk)
+                    .setMinSdkVersion(Math.max(1, minSdkVersion))
+                    .setV1SigningEnabled(false)
+                    .setV2SigningEnabled(true)
+                    .setV3SigningEnabled(false)
+                    .setV4SigningEnabled(false)
+                    .setOtherSignersSignaturesPreserved(false)
+                    .build();
+            signer.sign();
+        } finally {
+            if (v1Apk.exists() && !v1Apk.delete()) {
+                v1Apk.deleteOnExit();
+            }
+        }
     }
 
     private static final class SigningIdentity {

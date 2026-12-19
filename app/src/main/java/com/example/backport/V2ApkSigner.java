@@ -174,8 +174,10 @@ final class V2ApkSigner {
         writeLengthPrefixed(signer, publicKey);
         ByteArrayOutputStream signers = new ByteArrayOutputStream();
         writeLengthPrefixed(signers, signer.toByteArray());
+        ByteArrayOutputStream scheme = new ByteArrayOutputStream();
+        writeLengthPrefixed(scheme, signers.toByteArray());
 
-        byte[] schemeBlock = signers.toByteArray();
+        byte[] schemeBlock = scheme.toByteArray();
         ByteArrayOutputStream pairValue = new ByteArrayOutputStream();
         pairValue.write(uint32(APK_SIGNATURE_SCHEME_V2_BLOCK_ID));
         pairValue.write(schemeBlock);

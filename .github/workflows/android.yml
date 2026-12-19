@@ -74,8 +74,17 @@ jobs:
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner \
             | sort -V | tail -n 1)"
           test -n "$apksigner"
-          "$apksigner" verify --verbose --min-sdk-version 18 \
-            /tmp/backport-v1-real/signed.apk
+          set +e
+          verify_output="$("$apksigner" verify --verbose --min-sdk-version 18 \
+            /tmp/backport-v1-real/signed.apk 2>&1)"
+          verify_status=$?
+          set -e
+          printf '%s\n' "$verify_output"
+          if [ "$verify_status" -ne 0 ]; then
+            compact_output="$(printf '%s' "$verify_output" | tr '\n' ' ' | cut -c 1-4000)"
+            echo "::error title=apksigner verification::$compact_output"
+            exit "$verify_status"
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

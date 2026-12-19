@@ -2,19 +2,23 @@ package com.example.backport;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.ContentResolver;
-import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -29,26 +33,38 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** The deliberately small, dependency-free Backport screen. */
+/** A small, dependency-free two-page Backport screen. */
 public final class MainActivity extends Activity {
     private static final int PICK_APK = 42;
+    private static final int PAGE_SELECTION = 1;
+    private static final int PAGE_PATCH = 2;
+    private static final int PATCH_LOADING = 0;
+    private static final int PATCH_ERROR = 1;
+    private static final int PATCH_SUCCESS = 2;
     private static final String APK_MIME = "application/vnd.android.package-archive";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private Button chooseButton;
-    private Button patchButton;
-    private Button installButton;
-    private Button shareButton;
-    private Spinner sdkSpinner;
-    private TextView selectedText;
-    private TextView statusText;
+    private int page = PAGE_SELECTION;
+    private int patchState = PATCH_LOADING;
+    private boolean copying;
+    private boolean patching;
+    private int selectedMinSdk;
     private File selectedApk;
     private File patchedApk;
+    private String selectedName;
+    private String selectionError;
+    private String patchError;
+    private String actionMessage;
+
+    private Button chooseButton;
+    private Button patchButton;
+    private Spinner sdkSpinner;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        buildScreen();
+        selectedMinSdk = Math.max(1, Build.VERSION.SDK_INT);
+        showSelectionPage();
         handleIncomingIntent(getIntent());
     }
 
@@ -60,120 +76,234 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    public void onBackPressed() {
+        if (page == PAGE_PATCH) {
+            if (!patching) {
+                showSelectionPage();
+            }
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     protected void onDestroy() {
         worker.shutdownNow();
         super.onDestroy();
     }
 
-    private void buildScreen() {
-        final int teal = 0xff2e7d6b;
-        final int darkText = 0xff18332d;
-        final int padding = dp(20);
+    private void showSelectionPage() {
+        page = PAGE_SELECTION;
+        LinearLayout content = pageContent();
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(padding, dp(24), padding, dp(24));
-        content.setBackgroundColor(0xfff7fbf9);
-        if (Build.VERSION.SDK_INT >= 17) {
-            content.setLayoutDirection(getResources().getConfiguration().getLayoutDirection());
-        }
-        scroll.addView(content, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView title = heading(getString(R.string.app_name), 30, COLOR_DARK_TEXT);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        content.addView(title, margins(0, dp(4), 0, dp(28)));
 
-        TextView title = text(getString(com.example.backport.R.string.app_name), 30, darkText);
-        title.setGravity(Gravity.CENTER_HORIZONTAL);
-        content.addView(title, matchWrap(dp(4)));
+        content.addView(labelRow(getString(R.string.apk_file_label),
+                getString(R.string.step_file)), margins(0, 0, 0, dp(10)));
 
-        TextView welcome = text(getString(com.example.backport.R.string.welcome), 17, 0xff42635a);
-        welcome.setGravity(Gravity.CENTER_HORIZONTAL);
-        content.addView(welcome, matchWrap(dp(22)));
-
-        chooseButton = new Button(this);
-        chooseButton.setText(com.example.backport.R.string.choose_apk);
-        chooseButton.setTextColor(teal);
+        chooseButton = button(getString(R.string.choose_apk), COLOR_EMERALD_LIGHT,
+                COLOR_DARK_GREEN, 18, 999);
+        chooseButton.setEnabled(!copying);
         chooseButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
                 chooseApk();
             }
         });
-        content.addView(chooseButton, matchWrap(dp(12)));
+        content.addView(chooseButton, margins(0, 0, 0, dp(10)));
 
-        selectedText = text(getString(com.example.backport.R.string.selected_none), 15, 0xff536b64);
-        selectedText.setGravity(Gravity.CENTER_HORIZONTAL);
-        content.addView(selectedText, matchWrap(dp(24)));
+        if (selectedName != null) {
+            content.addView(apkRow(selectedName), margins(0, 0, 0, dp(24)));
+        } else {
+            content.addView(new View(this), margins(0, 0, 0, dp(14)));
+        }
 
-        TextView minimumLabel = text(getString(com.example.backport.R.string.minimum_sdk), 17, darkText);
-        content.addView(minimumLabel, matchWrap(dp(8)));
+        if (copying) {
+            content.addView(messageText(getString(R.string.opening_file), COLOR_MUTED),
+                    margins(0, 0, 0, dp(16)));
+        } else if (selectionError != null) {
+            content.addView(errorMessage(selectionError), margins(0, 0, 0, dp(16)));
+        }
+
+        TextView minimum = heading(getString(R.string.minimum_sdk_hint,
+                androidVersionName(Math.max(1, Build.VERSION.SDK_INT))), 14, COLOR_MUTED);
+        content.addView(minimum, margins(0, 0, 0, dp(8)));
 
         sdkSpinner = new Spinner(this);
         populateSdkSpinner();
-        content.addView(sdkSpinner, matchWrap(dp(16)));
+        sdkSpinner.setBackground(roundBackground(COLOR_EMERALD_PALE, dp(26), COLOR_BORDER));
+        sdkSpinner.setPadding(dp(18), 0, dp(18), 0);
+        content.addView(sdkSpinner, margins(0, 0, 0, dp(16)));
 
-        patchButton = new Button(this);
-        patchButton.setText(com.example.backport.R.string.patch_apk);
-        patchButton.setTextColor(teal);
-        patchButton.setEnabled(false);
+        View spacer = new View(this);
+        content.addView(spacer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        patchButton = button(getString(R.string.patch_apk), COLOR_EMERALD,
+                Color.WHITE, 18, 999);
+        patchButton.setEnabled(selectedApk != null && !copying);
         patchButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
                 patchSelectedApk();
             }
         });
-        content.addView(patchButton, matchWrap(dp(12)));
+        content.addView(patchButton, margins(0, dp(18), 0, dp(4)));
+    }
 
-        statusText = text(getString(com.example.backport.R.string.ready), 15, 0xff42635a);
-        statusText.setGravity(Gravity.CENTER_HORIZONTAL);
-        content.addView(statusText, matchWrap(dp(24)));
+    private void showPatchPage() {
+        page = PAGE_PATCH;
+        LinearLayout content = pageContent();
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER);
-        installButton = new Button(this);
-        installButton.setText(com.example.backport.R.string.install_apk);
-        installButton.setTextColor(teal);
-        installButton.setEnabled(false);
-        installButton.setOnClickListener(new View.OnClickListener() {
+        LinearLayout header = horizontal();
+        Button back = button(getString(R.string.back), COLOR_SLATE_LIGHT,
+                COLOR_DARK_TEXT, 14, 999);
+        back.setEnabled(!patching);
+        back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                installPatchedApk();
+                showSelectionPage();
             }
         });
-        shareButton = new Button(this);
-        shareButton.setText(com.example.backport.R.string.share_apk);
-        shareButton.setTextColor(teal);
-        shareButton.setEnabled(false);
-        shareButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                sharePatchedApk();
-            }
-        });
-        actions.addView(installButton, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        actions.addView(shareButton, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        content.addView(actions, matchWrap(0));
+        TextView pageTitle = heading(getString(R.string.patch_apk), 19, COLOR_DARK_TEXT);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (isRtl()) {
+            header.addView(pageTitle, titleParams);
+            header.addView(back, backParams);
+        } else {
+            header.addView(back, backParams);
+            header.addView(pageTitle, titleParams);
+        }
+        content.addView(header, margins(0, 0, 0, dp(24)));
 
+        if (selectedName != null) {
+            content.addView(apkRow(selectedName), margins(0, 0, 0, dp(12)));
+        }
+
+        View topSpace = new View(this);
+        content.addView(topSpace, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout center = vertical();
+        center.setGravity(Gravity.CENTER_HORIZONTAL);
+        if (patchState == PATCH_LOADING) {
+            TextView patchPill = button(getString(R.string.patching_short), COLOR_EMERALD,
+                    Color.WHITE, 14, 999);
+            patchPill.setGravity(Gravity.CENTER);
+            center.addView(patchPill, new LinearLayout.LayoutParams(dp(128), dp(64)));
+            center.addView(heading(getString(R.string.patching), 20, COLOR_DARK_TEXT),
+                    margins(0, dp(20), 0, 0));
+        } else if (patchState == PATCH_ERROR) {
+            center.addView(statusIcon("!", COLOR_ROSE_LIGHT, COLOR_ROSE),
+                    new LinearLayout.LayoutParams(dp(92), dp(92)));
+            center.addView(heading(getString(R.string.patch_failed), 22, COLOR_ROSE),
+                    margins(0, dp(18), 0, dp(12)));
+            TextView details = errorMessage(patchError == null
+                    ? getString(R.string.unsupported_manifest) : patchError);
+            details.setMaxLines(6);
+            details.setEllipsize(TextUtils.TruncateAt.END);
+            center.addView(details, margins(0, 0, 0, dp(18)));
+
+            LinearLayout errorActions = horizontal();
+            Button retry = button(getString(R.string.retry), COLOR_EMERALD,
+                    Color.WHITE, 16, 999);
+            retry.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    retryPatch();
+                }
+            });
+            Button change = button(getString(R.string.change_settings), COLOR_AMBER_LIGHT,
+                    COLOR_AMBER_DARK, 16, 999);
+            change.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    showSelectionPage();
+                }
+            });
+            errorActions.addView(retry, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            errorActions.addView(change, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            center.addView(errorActions, matchWrap(0));
+        } else {
+            center.addView(statusIcon("✓", COLOR_EMERALD_PALE, COLOR_DARK_GREEN),
+                    new LinearLayout.LayoutParams(dp(92), dp(92)));
+            center.addView(heading(getString(R.string.patch_success), 22, COLOR_DARK_TEXT),
+                    margins(0, dp(18), 0, dp(6)));
+            String targetLabel = getString(R.string.api_version, selectedMinSdk,
+                    androidVersionName(selectedMinSdk));
+            center.addView(messageText(getString(R.string.minimum_changed, targetLabel),
+                    COLOR_MUTED), margins(0, 0, 0, dp(18)));
+
+            Button install = button(getString(R.string.install_apk), COLOR_EMERALD,
+                    Color.WHITE, 16, 999);
+            install.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    installPatchedApk();
+                }
+            });
+            center.addView(install, margins(0, 0, 0, dp(10)));
+            Button share = button(getString(R.string.share_apk), COLOR_EMERALD_LIGHT,
+                    COLOR_DARK_GREEN, 16, 999);
+            share.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    sharePatchedApk();
+                }
+            });
+            center.addView(share, margins(0, 0, 0, dp(10)));
+        }
+        if (actionMessage != null) {
+            center.addView(messageText(actionMessage, COLOR_DARK_GREEN),
+                    margins(0, dp(8), 0, 0));
+        }
+        content.addView(center, matchWrap(0));
+
+        View bottomSpace = new View(this);
+        content.addView(bottomSpace, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        TextView footer = messageText(getString(R.string.signer_footer), COLOR_MUTED);
+        footer.setGravity(Gravity.CENTER);
+        content.addView(footer, margins(0, dp(18), 0, 0));
+    }
+
+    private LinearLayout pageContent() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout content = vertical();
+        content.setPadding(dp(24), dp(38), dp(24), dp(26));
+        content.setMinimumHeight(getResources().getDisplayMetrics().heightPixels);
+        content.setBackgroundColor(COLOR_BACKGROUND);
+        if (Build.VERSION.SDK_INT >= 17) {
+            content.setLayoutDirection(getResources().getConfiguration().getLayoutDirection());
+        }
+        scroll.addView(content, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(scroll);
+        return content;
     }
 
     private void populateSdkSpinner() {
-        int deviceSdk = Build.VERSION.SDK_INT;
-        final List<Integer> versions = new ArrayList<Integer>();
-        final List<String> labels = new ArrayList<String>();
+        int deviceSdk = Math.max(1, Build.VERSION.SDK_INT);
+        List<Integer> versions = new ArrayList<Integer>();
+        List<String> labels = new ArrayList<String>();
         for (int api = 1; api <= deviceSdk; api++) {
             versions.add(api);
-            labels.add(getString(com.example.backport.R.string.api_version, api));
+            labels.add(getString(R.string.api_version, api, androidVersionName(api)));
         }
         ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
                 android.R.layout.simple_spinner_item, labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         sdkSpinner.setAdapter(adapter);
-        // The list is ordered by API level, so this is the device API by default.
-        sdkSpinner.setSelection(Math.max(0, deviceSdk - 1));
+        int chosen = Math.max(1, Math.min(deviceSdk, selectedMinSdk));
+        sdkSpinner.setSelection(chosen - 1);
         sdkSpinner.setTag(versions);
     }
 
@@ -196,7 +326,8 @@ public final class MainActivity extends Activity {
             try {
                 startActivityForResult(fallback, PICK_APK);
             } catch (ActivityNotFoundException stillUnavailable) {
-                statusText.setText(com.example.backport.R.string.file_picker_unavailable);
+                selectionError = getString(R.string.file_picker_unavailable);
+                showSelectionPage();
             }
         }
     }
@@ -212,7 +343,7 @@ public final class MainActivity extends Activity {
             uri = data.getClipData().getItemAt(0).getUri();
         }
         if (uri != null) {
-            acceptInputUri(uri, data.getFlags());
+            acceptInputUri(uri);
         }
     }
 
@@ -229,20 +360,18 @@ public final class MainActivity extends Activity {
         }
         if (uri != null && (Intent.ACTION_VIEW.equals(intent.getAction())
                 || Intent.ACTION_SEND.equals(intent.getAction()))) {
-            acceptInputUri(uri, intent.getFlags());
+            acceptInputUri(uri);
         }
     }
 
-    private void acceptInputUri(final Uri uri, int intentFlags) {
+    private void acceptInputUri(final Uri uri) {
         selectedApk = null;
         patchedApk = null;
-        updateActionButtons(false, false);
-        chooseButton.setEnabled(false);
-        patchButton.setEnabled(false);
-        selectedText.setText(fileName(uri));
-        statusText.setText(com.example.backport.R.string.opening_file);
-        // Copy immediately while the temporary grant from the picker/file manager
-        // is still valid. The app does not need to retain that grant afterward.
+        selectedName = fileName(uri);
+        selectionError = null;
+        actionMessage = null;
+        copying = true;
+        showSelectionPage();
         worker.execute(new Runnable() {
             @Override
             public void run() {
@@ -252,18 +381,18 @@ public final class MainActivity extends Activity {
                         @Override
                         public void run() {
                             selectedApk = copied;
-                            chooseButton.setEnabled(true);
-                            patchButton.setEnabled(true);
-                            statusText.setText(com.example.backport.R.string.ready);
+                            copying = false;
+                            selectionError = null;
+                            showSelectionPage();
                         }
                     });
                 } catch (final Exception error) {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            chooseButton.setEnabled(true);
-                            statusText.setText(getString(com.example.backport.R.string.error_prefix,
-                                    safeMessage(error)));
+                            copying = false;
+                            selectionError = rootCauseMessage(error);
+                            showSelectionPage();
                         }
                     });
                 }
@@ -300,37 +429,52 @@ public final class MainActivity extends Activity {
     }
 
     private void patchSelectedApk() {
-        if (selectedApk == null) {
-            statusText.setText(com.example.backport.R.string.choose_file_first);
+        if (selectedApk == null || sdkSpinner == null) {
+            selectionError = getString(R.string.choose_file_first);
+            showSelectionPage();
             return;
         }
-        final int targetSdk = selectedSdk();
-        setBusy(true);
-        statusText.setText(com.example.backport.R.string.patching);
+        selectedMinSdk = selectedSdk();
+        runPatch();
+    }
+
+    private void retryPatch() {
+        if (selectedApk != null) {
+            runPatch();
+        } else {
+            showSelectionPage();
+        }
+    }
+
+    private void runPatch() {
+        patching = true;
+        patchState = PATCH_LOADING;
+        patchError = null;
+        actionMessage = null;
+        showPatchPage();
         worker.execute(new Runnable() {
             @Override
             public void run() {
                 try {
                     final File result = ApkArchivePatcher.patchAndSign(
-                            MainActivity.this, selectedApk, targetSdk);
+                            MainActivity.this, selectedApk, selectedMinSdk);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
                             patchedApk = result;
-                            setBusy(false);
-                            updateActionButtons(true, true);
-                            statusText.setText(com.example.backport.R.string.done);
+                            patching = false;
+                            patchState = PATCH_SUCCESS;
+                            showPatchPage();
                         }
                     });
                 } catch (final Exception error) {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            setBusy(false);
-                            updateActionButtons(false, false);
-                            statusText.setText(getString(
-                                    com.example.backport.R.string.error_prefix,
-                                    safeMessage(error)));
+                            patching = false;
+                            patchState = PATCH_ERROR;
+                            patchError = rootCauseMessage(error);
+                            showPatchPage();
                         }
                     });
                 }
@@ -338,32 +482,24 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void setBusy(boolean busy) {
-        chooseButton.setEnabled(!busy);
-        patchButton.setEnabled(!busy && selectedApk != null);
-        sdkSpinner.setEnabled(!busy);
-        if (busy) {
-            updateActionButtons(false, false);
-        }
-    }
-
-    private void updateActionButtons(boolean canInstall, boolean canShare) {
-        installButton.setEnabled(canInstall && patchedApk != null);
-        shareButton.setEnabled(canShare && patchedApk != null);
-    }
-
     private void installPatchedApk() {
         if (patchedApk == null) {
             return;
         }
+        actionMessage = getString(R.string.action_installing);
+        showPatchPage();
         Uri uri = PatchedApkProvider.uriForFile(this, patchedApk);
         Intent install = new Intent(Intent.ACTION_VIEW);
         install.setDataAndType(uri, APK_MIME);
         install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 16) {
+            install.setClipData(ClipData.newRawUri("patched APK", uri));
+        }
         try {
             startActivity(install);
         } catch (ActivityNotFoundException error) {
-            statusText.setText(com.example.backport.R.string.install_unavailable);
+            actionMessage = getString(R.string.install_unavailable);
+            showPatchPage();
         }
     }
 
@@ -371,16 +507,21 @@ public final class MainActivity extends Activity {
         if (patchedApk == null) {
             return;
         }
+        actionMessage = getString(R.string.action_sharing);
+        showPatchPage();
         Uri uri = PatchedApkProvider.uriForFile(this, patchedApk);
         Intent share = new Intent(Intent.ACTION_SEND);
         share.setType(APK_MIME);
         share.putExtra(Intent.EXTRA_STREAM, uri);
         share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 16) {
+            share.setClipData(ClipData.newRawUri("patched APK", uri));
+        }
         try {
-            startActivity(Intent.createChooser(share,
-                    getString(com.example.backport.R.string.share_title)));
+            startActivity(Intent.createChooser(share, getString(R.string.share_title)));
         } catch (ActivityNotFoundException error) {
-            statusText.setText(com.example.backport.R.string.share_unavailable);
+            actionMessage = getString(R.string.share_unavailable);
+            showPatchPage();
         }
     }
 
@@ -404,33 +545,229 @@ public final class MainActivity extends Activity {
             }
         }
         String last = uri.getLastPathSegment();
-        return last == null ? getString(com.example.backport.R.string.selected_none) : last;
+        return last == null ? getString(R.string.selected_none) : last;
     }
 
-    private String safeMessage(Throwable error) {
-        String message = error.getMessage();
-        if (message == null || message.trim().length() == 0) {
-            return getString(com.example.backport.R.string.unsupported_manifest);
+    private String rootCauseMessage(Throwable error) {
+        StringBuilder result = new StringBuilder();
+        Throwable current = error;
+        int depth = 0;
+        while (current != null && depth < 4) {
+            String message = current.getMessage();
+            if (message != null && message.trim().length() > 0) {
+                if (result.length() > 0 && result.indexOf(message) < 0) {
+                    result.append("\n");
+                }
+                if (result.indexOf(message) < 0) {
+                    result.append(message.trim());
+                }
+            }
+            current = current.getCause();
+            depth++;
         }
-        return message;
+        if (result.length() == 0) {
+            return getString(R.string.unsupported_manifest);
+        }
+        return result.toString();
     }
 
-    private TextView text(String value, int sizeSp, int color) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(sizeSp);
-        view.setTextColor(color);
-        return view;
+    private LinearLayout apkRow(String name) {
+        LinearLayout row = horizontal();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(9), dp(14), dp(9));
+        row.setBackground(roundBackground(COLOR_EMERALD_PALE, dp(26), 0));
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_apk);
+        icon.setContentDescription(getString(R.string.apk_icon_description));
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        TextView file = messageText(name, COLOR_DARK_TEXT);
+        file.setTextSize(13);
+        file.setTypeface(Typeface.create("monospace", Typeface.BOLD));
+        file.setSingleLine(true);
+        file.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        file.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        if (Build.VERSION.SDK_INT >= 17) {
+            file.setTextDirection(View.TEXT_DIRECTION_LTR);
+        }
+        LinearLayout.LayoutParams fileParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        fileParams.leftMargin = dp(10);
+        row.addView(file, fileParams);
+        return row;
     }
 
-    private LinearLayout.LayoutParams matchWrap(int bottomMargin) {
+    private TextView statusIcon(String value, int backgroundColor, int textColor) {
+        TextView icon = heading(value, 48, textColor);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(roundBackground(backgroundColor, dp(28), 0));
+        return icon;
+    }
+
+    private TextView errorMessage(String message) {
+        TextView error = messageText(message, COLOR_ROSE);
+        error.setTextSize(12);
+        error.setGravity(Gravity.CENTER);
+        error.setPadding(dp(14), dp(10), dp(14), dp(10));
+        error.setTextIsSelectable(true);
+        if (Build.VERSION.SDK_INT >= 17) {
+            error.setTextDirection(View.TEXT_DIRECTION_LTR);
+        }
+        error.setBackground(roundBackground(COLOR_ROSE_LIGHT, dp(24), 0));
+        return error;
+    }
+
+    private LinearLayout labelRow(String label, String step) {
+        LinearLayout row = horizontal();
+        TextView left = heading(label, 14, COLOR_MUTED);
+        TextView right = heading(step, 14, COLOR_DARK_GREEN);
+        row.addView(left, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(right, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    private Button button(String label, int backgroundColor, int textColor,
+                          int textSize, float radius) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(textSize);
+        button.setTextColor(textColor);
+        button.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        button.setGravity(Gravity.CENTER);
+        button.setAllCaps(false);
+        button.setPadding(dp(18), dp(13), dp(18), dp(13));
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
+        button.setBackground(roundBackground(backgroundColor, dp(radius), 0));
+        return button;
+    }
+
+    private TextView heading(String value, int size, int color) {
+        TextView text = messageText(value, color);
+        text.setTextSize(size);
+        text.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        return text;
+    }
+
+    private TextView messageText(String value, int color) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextColor(color);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        return text;
+    }
+
+    private boolean isRtl() {
+        return Build.VERSION.SDK_INT >= 17
+                && getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+    }
+
+    private LinearLayout horizontal() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.HORIZONTAL);
+        if (Build.VERSION.SDK_INT >= 17) {
+            layout.setLayoutDirection(getResources().getConfiguration().getLayoutDirection());
+        }
+        return layout;
+    }
+
+    private LinearLayout vertical() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    private LinearLayout.LayoutParams margins(int left, int top, int right, int bottom) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = bottomMargin;
+        params.setMargins(left, top, right, bottom);
         return params;
+    }
+
+    private LinearLayout.LayoutParams margins(int left, int top, int right, int bottom,
+                                              float weight) {
+        LinearLayout.LayoutParams params = margins(left, top, right, bottom);
+        params.height = 0;
+        params.weight = weight;
+        return params;
+    }
+
+    private LinearLayout.LayoutParams matchWrap(int bottom) {
+        return margins(0, 0, 0, bottom);
+    }
+
+    private GradientDrawable roundBackground(int color, int radius, int strokeColor) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(radius);
+        if (strokeColor != 0) {
+            drawable.setStroke(dp(1), strokeColor);
+        }
+        return drawable;
     }
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
+
+    private String androidVersionName(int api) {
+        switch (api) {
+            case 1: return "1.0";
+            case 2: return "1.1";
+            case 3: return "1.5";
+            case 4: return "1.6";
+            case 5: return "2.0";
+            case 6: return "2.0.1";
+            case 7: return "2.1";
+            case 8: return "2.2";
+            case 9: return "2.3";
+            case 10: return "2.3.3";
+            case 11: return "3.0";
+            case 12: return "3.1";
+            case 13: return "3.2";
+            case 14: return "4.0";
+            case 15: return "4.0.3";
+            case 16: return "4.1";
+            case 17: return "4.2";
+            case 18: return "4.3";
+            case 19: return "4.4";
+            case 20: return "4.4W";
+            case 21: return "5.0";
+            case 22: return "5.1";
+            case 23: return "6.0";
+            case 24: return "7.0";
+            case 25: return "7.1";
+            case 26: return "8.0";
+            case 27: return "8.1";
+            case 28: return "9";
+            case 29: return "10";
+            case 30: return "11";
+            case 31: return "12";
+            case 32: return "12L";
+            case 33: return "13";
+            case 34: return "14";
+            case 35: return "15";
+            case 36: return "16";
+            case 37: return "17";
+            default: return String.valueOf(api);
+        }
+    }
+
+    private static final int COLOR_BACKGROUND = 0xfff4faf6;
+    private static final int COLOR_DARK_TEXT = 0xff17231e;
+    private static final int COLOR_MUTED = 0xff687871;
+    private static final int COLOR_EMERALD = 0xff16835d;
+    private static final int COLOR_DARK_GREEN = 0xff075c43;
+    private static final int COLOR_EMERALD_LIGHT = 0xffd8f3e3;
+    private static final int COLOR_EMERALD_PALE = 0xffe9f8ee;
+    private static final int COLOR_BORDER = 0x332d8a65;
+    private static final int COLOR_SLATE_LIGHT = 0xffe9edf0;
+    private static final int COLOR_ROSE_LIGHT = 0xffffe3e5;
+    private static final int COLOR_ROSE = 0xffbd293b;
+    private static final int COLOR_AMBER_LIGHT = 0xffffefbd;
+    private static final int COLOR_AMBER_DARK = 0xff674d00;
 }

@@ -2,17 +2,29 @@
 <resources>
     <string name="app_name">Backport</string>
     <string name="welcome">Make an APK work on an older Android version</string>
+    <string name="apk_file_label">APK file</string>
     <string name="choose_apk">Choose an APK</string>
     <string name="selected_none">No APK selected yet</string>
+    <string name="apk_icon_description">APK file</string>
+    <string name="step_file">Step 1 of 2</string>
+    <string name="step_patch">Step 2 of 2</string>
     <string name="minimum_sdk">Minimum Android version</string>
-    <string name="api_version">API %1$d</string>
+    <string name="minimum_sdk_hint">Minimum Android version (Android 1 to %1$s)</string>
+    <string name="api_version">API %1$d (Android %2$s)</string>
     <string name="patch_apk">Patch APK</string>
+    <string name="back">Back</string>
+    <string name="retry">Try again</string>
+    <string name="change_settings">Change settings</string>
     <string name="install_apk">Install patched APK</string>
     <string name="share_apk">Share patched APK</string>
     <string name="ready">Choose an APK, pick a version, then tap Patch APK.</string>
     <string name="opening_file">Opening APK…</string>
     <string name="patching">Patching and signing…</string>
+    <string name="patching_short">PATCH…</string>
     <string name="done">Done! Your patched APK is ready.</string>
+    <string name="patch_success">APK patched successfully</string>
+    <string name="minimum_changed">Minimum version is now %1$s.</string>
+    <string name="patch_failed">Could not patch APK</string>
     <string name="error_prefix">Could not patch APK: %1$s</string>
     <string name="file_picker_unavailable">No file picker is available on this device.</string>
     <string name="install_unavailable">No installer is available for this APK.</string>
@@ -20,5 +32,8 @@
     <string name="choose_file_first">Choose an APK first.</string>
     <string name="install_title">Install patched APK</string>
     <string name="share_title">Share patched APK</string>
+    <string name="action_installing">Opening installer…</string>
+    <string name="action_sharing">Ready to share…</string>
+    <string name="signer_footer">Signer: BACKPORT</string>
     <string name="unsupported_manifest">The APK manifest could not be patched.</string>
 </resources>

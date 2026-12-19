@@ -1,0 +1,14 @@
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Local Android/IDE files
+local.properties
+.idea/
+*.iml
+.externalNativeBuild/
+.cxx/
+
+# CI signing material
+.github/ci/

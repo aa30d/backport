@@ -6,10 +6,11 @@ APK**. The app edits `AndroidManifest.xml` directly in Android's binary XML
 format; it does not decompile or re-serialize the manifest as text XML. The
 rebuilt APK is signed with a per-device key and can then be installed or shared.
 
-The app has no AndroidX/UI dependencies and supports Android 4.3 (API 18) and
+The app has no UI framework dependencies and supports Android 4.3 (API 18) and
 newer. It uses Google's `com.android.tools.build:apksig` library to produce
-standard v1 and v2 APK signatures. English and Persian translations are
-included. The device API level is selected by default.
+standard v1 and v2 APK signatures. Core-library desugaring and the AndroidX
+multidex runtime keep the signing path compatible with API 18. English and
+Persian translations are included. The device API level is selected by default.
 
 ## Build
 

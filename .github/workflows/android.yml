@@ -51,11 +51,20 @@ jobs:
 
       - name: Build APKs
         run: |
-          gradle --no-daemon clean assembleDebug assembleRelease \
+          set +e
+          gradle --no-daemon --stacktrace clean assembleDebug assembleRelease \
             -PreleaseStoreFile="$GITHUB_WORKSPACE/.github/ci/backport-release.keystore" \
             -PreleaseStorePassword=backport-ci-password \
             -PreleaseKeyAlias=backport-ci \
-            -PreleaseKeyPassword=backport-ci-password
+            -PreleaseKeyPassword=backport-ci-password > /tmp/backport-gradle.log 2>&1
+          build_status=$?
+          set -e
+          cat /tmp/backport-gradle.log
+          if [ "$build_status" -ne 0 ]; then
+            compact_output="$(tail -n 80 /tmp/backport-gradle.log | tr '\n' ' ' | cut -c 1-4000)"
+            echo "::error title=Gradle build::$compact_output"
+            exit "$build_status"
+          fi
 
       - name: Test v1 signer against a real APK
         run: |

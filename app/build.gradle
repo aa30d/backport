@@ -49,8 +49,3 @@ android {
         checkReleaseBuilds true
     }
 }
-
-dependencies {
-    // The Android signing library lets us create both old v1 and modern v2 signatures.
-    implementation "com.android.tools.build:apksig:8.7.3"
-}

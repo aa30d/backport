@@ -1,7 +1,6 @@
 package com.example.backport;
 
 import android.content.Context;
-import com.android.apksig.ApkSigner.Builder;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -24,9 +23,7 @@ import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Collections;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -46,30 +43,15 @@ public final class ApkSigner {
     public static void sign(Context context, File unsignedApk, File signedApk, int minSdkVersion)
             throws Exception {
         SigningIdentity identity = SigningIdentity.loadOrCreate(context);
-        List<X509Certificate> certificates = Collections.singletonList(identity.certificate);
-        com.android.apksig.ApkSigner.SignerConfig signerConfig =
-                new com.android.apksig.ApkSigner.SignerConfig.Builder(
-                        "BACKPORT", identity.privateKey, certificates).build();
-
         // apksig's v1 implementation uses desktop sun.security PKCS#7
-        // encoders which are not available on Android. Create the portable JAR
-        // signature ourselves, then ask apksig only for the raw v2 signing block.
+        // encoders which are not available on Android. Create both signature
+        // schemes with the small platform-only encoders instead. The v2 block
+        // is inserted after v1 so Android 4.3 can still verify the JAR files.
         File v1Apk = new File(signedApk.getPath() + ".v1");
         try {
             V1ApkSigner.sign(unsignedApk, v1Apk, identity.privateKey,
                     identity.certificate, minSdkVersion);
-            com.android.apksig.ApkSigner signer = new Builder(
-                    Collections.singletonList(signerConfig))
-                    .setInputApk(v1Apk)
-                    .setOutputApk(signedApk)
-                    .setMinSdkVersion(Math.max(1, minSdkVersion))
-                    .setV1SigningEnabled(false)
-                    .setV2SigningEnabled(true)
-                    .setV3SigningEnabled(false)
-                    .setV4SigningEnabled(false)
-                    .setOtherSignersSignaturesPreserved(false)
-                    .build();
-            signer.sign();
+            V2ApkSigner.sign(v1Apk, signedApk, identity.privateKey, identity.certificate);
         } finally {
             if (v1Apk.exists() && !v1Apk.delete()) {
                 v1Apk.deleteOnExit();

@@ -24,6 +24,7 @@ public final class V1SignerSmokeTest {
                 ? new File(directory, "unsigned.apk") : new File(args[0]);
         File output = args.length > 1
                 ? new File(args[1]) : new File(directory, "signed.apk");
+        File v1Output = new File(output.getPath() + ".v1");
         try {
             runKeytool(keystore);
             KeyStore store = KeyStore.getInstance("JKS");
@@ -36,7 +37,14 @@ public final class V1SignerSmokeTest {
             if (args.length == 0) {
                 createUnsignedApk(input);
             }
-            V1ApkSigner.sign(input, output, privateKey, certificate, 18);
+            V1ApkSigner.sign(input, v1Output, privateKey, certificate, 18);
+            if (args.length > 0) {
+                V2ApkSigner.sign(v1Output, output, privateKey, certificate);
+            } else {
+                if (!v1Output.renameTo(output)) {
+                    throw new IOException("Could not move v1 smoke-test output");
+                }
+            }
             verifyWithJarSigner(output);
             System.out.println("V1 signer smoke test passed");
         } finally {

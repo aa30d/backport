@@ -50,9 +50,9 @@ public final class BinaryXmlManifestPatcher {
         int resourceMapChunkIndex = -1;
         int usesSdkChunkIndex = -1;
         int existingMinSdkValueOffset = -1;
-        int existingMinSdkNameIndex = -1;
         int androidNamespaceIndex = pool.indexOf(ANDROID_NAMESPACE);
         int minSdkNameIndex = pool.indexOf("minSdkVersion");
+        int chunkOffset = 8;
 
         for (int i = 0; i < chunks.size(); i++) {
             byte[] chunk = chunks.get(i);
@@ -70,11 +70,15 @@ public final class BinaryXmlManifestPatcher {
                     usesSdkChunkIndex = i;
                     AttributeLocation location = findMinSdkAttribute(chunk, pool);
                     if (location != null) {
-                        existingMinSdkValueOffset = location.valueDataOffset;
-                        existingMinSdkNameIndex = location.nameIndex;
+                        // Attribute offsets returned by findMinSdkAttribute are
+                        // relative to this start-element chunk. The copy below
+                        // is the complete manifest, so include the chunk's
+                        // absolute document offset here.
+                        existingMinSdkValueOffset = chunkOffset + location.valueDataOffset;
                     }
                 }
             }
+            chunkOffset += chunk.length;
         }
 
         if (stringPoolChunkIndex == -1) {
@@ -178,7 +182,7 @@ public final class BinaryXmlManifestPatcher {
             int nameIndex = readInt(element, attributeOffset + 4);
             if ("minSdkVersion".equals(pool.get(nameIndex))) {
                 // A Res_value has size (2), res0 (1), dataType (1), data (4).
-                return new AttributeLocation(attributeOffset + 16, nameIndex);
+                return new AttributeLocation(attributeOffset + 16);
             }
         }
         return null;
@@ -258,11 +262,9 @@ public final class BinaryXmlManifestPatcher {
 
     private static final class AttributeLocation {
         final int valueDataOffset;
-        final int nameIndex;
 
-        AttributeLocation(int valueDataOffset, int nameIndex) {
+        AttributeLocation(int valueDataOffset) {
             this.valueDataOffset = valueDataOffset;
-            this.nameIndex = nameIndex;
         }
     }
 

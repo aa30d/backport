@@ -128,7 +128,9 @@ jobs:
           aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 \
             | sort -V | tail -n 1)"
           test -n "$aapt2"
-          "$aapt2" dump badging /tmp/backport-apksig-real/signed.apk
+          badging="$($aapt2 dump badging /tmp/backport-apksig-real/signed.apk)"
+          printf '%s\n' "$badging"
+          printf '%s\n' "$badging" | grep -q "sdkVersion:'18'"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

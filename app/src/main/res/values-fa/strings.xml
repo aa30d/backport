@@ -22,6 +22,10 @@
     <string name="change_settings">تغییر تنظیمات</string>
     <string name="install_apk">نصب APK پچ‌شده</string>
     <string name="share_apk">اشتراک‌گذاری APK پچ‌شده</string>
+    <string name="save_to_downloads">ذخیره در دانلودها</string>
+    <string name="saved_to_downloads">در دانلودها ذخیره شد.</string>
+    <string name="save_failed">ذخیرهٔ APK ممکن نشد: %1$s</string>
+    <string name="storage_permission_required">برای ذخیره در دانلودها اجازهٔ دسترسی لازم است.</string>
     <string name="ready">یک APK انتخاب کنید، نسخه را برگزینید و سپس روی پچ کردن بزنید.</string>
     <string name="opening_file">در حال باز کردن APK…</string>
     <string name="patching">در حال پچ و امضای دوباره…</string>

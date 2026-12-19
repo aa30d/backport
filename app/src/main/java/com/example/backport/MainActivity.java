@@ -1,8 +1,10 @@
 package com.example.backport;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
@@ -17,6 +19,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -29,9 +33,11 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -53,6 +59,7 @@ public final class MainActivity extends Activity {
     private static final int PATCH_LOADING = 0;
     private static final int PATCH_ERROR = 1;
     private static final int PATCH_SUCCESS = 2;
+    private static final int SAVE_PERMISSION_REQUEST = 74;
     private static final String APK_MIME = "application/vnd.android.package-archive";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -68,7 +75,7 @@ public final class MainActivity extends Activity {
     private String selectedName;
     private String selectionError;
     private String patchError;
-    private String actionMessage;
+    private boolean saveAfterPermission;
 
     private Button chooseButton;
     private Button chooseInstalledButton;
@@ -223,12 +230,12 @@ public final class MainActivity extends Activity {
         LinearLayout center = vertical();
         center.setGravity(Gravity.CENTER_HORIZONTAL);
         if (patchState == PATCH_LOADING) {
-            TextView patchPill = button(getString(R.string.patching_short), COLOR_EMERALD,
-                    Color.WHITE, 14, 999);
-            patchPill.setGravity(Gravity.CENTER);
-            center.addView(patchPill, new LinearLayout.LayoutParams(dp(128), dp(64)));
-            center.addView(heading(getString(R.string.patching), 20, COLOR_DARK_TEXT),
-                    margins(0, dp(20), 0, 0));
+            ProgressBar loader = new ProgressBar(this, null, android.R.attr.progressBarStyleLarge);
+            loader.setIndeterminate(true);
+            center.addView(loader, new LinearLayout.LayoutParams(dp(64), dp(64)));
+            TextView patchingText = heading(getString(R.string.patching), 20, COLOR_DARK_TEXT);
+            patchingText.setGravity(Gravity.CENTER);
+            center.addView(patchingText, margins(0, dp(20), 0, 0));
         } else if (patchState == PATCH_ERROR) {
             center.addView(statusIcon("!", COLOR_ROSE_LIGHT, COLOR_ROSE),
                     new LinearLayout.LayoutParams(dp(92), dp(92)));
@@ -265,12 +272,15 @@ public final class MainActivity extends Activity {
         } else {
             center.addView(statusIcon("✓", COLOR_EMERALD_PALE, COLOR_DARK_GREEN),
                     new LinearLayout.LayoutParams(dp(92), dp(92)));
-            center.addView(heading(getString(R.string.patch_success), 22, COLOR_DARK_TEXT),
-                    margins(0, dp(18), 0, dp(6)));
+            TextView successText = heading(getString(R.string.patch_success), 22, COLOR_DARK_TEXT);
+            successText.setGravity(Gravity.CENTER);
+            center.addView(successText, margins(0, dp(18), 0, dp(6)));
             String targetLabel = getString(R.string.api_version, selectedMinSdk,
                     androidVersionName(selectedMinSdk));
-            center.addView(messageText(getString(R.string.minimum_changed, targetLabel),
-                    COLOR_MUTED), margins(0, 0, 0, dp(18)));
+            TextView changedText = messageText(getString(R.string.minimum_changed, targetLabel),
+                    COLOR_MUTED);
+            changedText.setGravity(Gravity.CENTER);
+            center.addView(changedText, margins(0, 0, 0, dp(18)));
 
             Button install = button(getString(R.string.install_apk), COLOR_EMERALD,
                     Color.WHITE, 16, 999);
@@ -290,19 +300,21 @@ public final class MainActivity extends Activity {
                 }
             });
             center.addView(share, margins(0, 0, 0, dp(10)));
-        }
-        if (actionMessage != null) {
-            center.addView(messageText(actionMessage, COLOR_DARK_GREEN),
-                    margins(0, dp(8), 0, 0));
+            Button save = button(getString(R.string.save_to_downloads), COLOR_EMERALD_PALE,
+                    COLOR_DARK_GREEN, 16, 999);
+            save.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    savePatchedApk();
+                }
+            });
+            center.addView(save, margins(0, 0, 0, dp(10)));
         }
         content.addView(center, matchWrap(0));
 
         View bottomSpace = new View(this);
         content.addView(bottomSpace, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        TextView footer = messageText(getString(R.string.signer_footer), COLOR_MUTED);
-        footer.setGravity(Gravity.CENTER);
-        content.addView(footer, margins(0, dp(18), 0, 0));
     }
 
     private LinearLayout pageContent() {
@@ -490,7 +502,6 @@ public final class MainActivity extends Activity {
         selectedIcon = app.icon;
         selectedName = app.label;
         selectionError = null;
-        actionMessage = null;
         copying = true;
         showSelectionPage();
         worker.execute(new Runnable() {
@@ -527,7 +538,6 @@ public final class MainActivity extends Activity {
         selectedIcon = null;
         selectedName = fileName(uri);
         selectionError = null;
-        actionMessage = null;
         copying = true;
         showSelectionPage();
         worker.execute(new Runnable() {
@@ -652,7 +662,6 @@ public final class MainActivity extends Activity {
         patching = true;
         patchState = PATCH_LOADING;
         patchError = null;
-        actionMessage = null;
         showPatchPage();
         worker.execute(new Runnable() {
             @Override
@@ -688,8 +697,6 @@ public final class MainActivity extends Activity {
         if (patchedApk == null) {
             return;
         }
-        actionMessage = getString(R.string.action_installing);
-        showPatchPage();
         Uri uri = PatchedApkProvider.uriForFile(this, patchedApk);
         Intent install = new Intent(Intent.ACTION_VIEW);
         install.setDataAndType(uri, APK_MIME);
@@ -700,8 +707,7 @@ public final class MainActivity extends Activity {
         try {
             startActivity(install);
         } catch (ActivityNotFoundException error) {
-            actionMessage = getString(R.string.install_unavailable);
-            showPatchPage();
+            Toast.makeText(this, R.string.install_unavailable, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -709,8 +715,6 @@ public final class MainActivity extends Activity {
         if (patchedApk == null) {
             return;
         }
-        actionMessage = getString(R.string.action_sharing);
-        showPatchPage();
         Uri uri = PatchedApkProvider.uriForFile(this, patchedApk);
         Intent share = new Intent(Intent.ACTION_SEND);
         share.setType(APK_MIME);
@@ -722,8 +726,143 @@ public final class MainActivity extends Activity {
         try {
             startActivity(Intent.createChooser(share, getString(R.string.share_title)));
         } catch (ActivityNotFoundException error) {
-            actionMessage = getString(R.string.share_unavailable);
-            showPatchPage();
+            Toast.makeText(this, R.string.share_unavailable, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void savePatchedApk() {
+        if (patchedApk == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT < 29
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            saveAfterPermission = true;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    SAVE_PERMISSION_REQUEST);
+            return;
+        }
+        copyPatchedApkToDownloads();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != SAVE_PERMISSION_REQUEST) {
+            return;
+        }
+        boolean granted = grantResults.length > 0
+                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean retry = saveAfterPermission;
+        saveAfterPermission = false;
+        if (granted && retry) {
+            copyPatchedApkToDownloads();
+        } else if (!granted) {
+            Toast.makeText(this, R.string.storage_permission_required, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void copyPatchedApkToDownloads() {
+        final File source = patchedApk;
+        if (source == null) {
+            return;
+        }
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        saveWithMediaStore(source);
+                    } else {
+                        File downloads = Environment.getExternalStoragePublicDirectory(
+                                Environment.DIRECTORY_DOWNLOADS);
+                        if (!downloads.exists() && !downloads.mkdirs()) {
+                            throw new IOException("Could not create the Downloads folder");
+                        }
+                        File destination = uniqueDownloadFile(downloads, source.getName());
+                        copyFile(source, destination);
+                    }
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this, R.string.saved_to_downloads,
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (final Exception error) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this,
+                                    getString(R.string.save_failed, rootCauseMessage(error)),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void saveWithMediaStore(File source) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, source.getName());
+        values.put(MediaStore.Downloads.MIME_TYPE, APK_MIME);
+        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri destination = getContentResolver().insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (destination == null) {
+            throw new IOException("Could not create a Downloads file");
+        }
+        try {
+            java.io.OutputStream output = getContentResolver().openOutputStream(destination);
+            if (output == null) {
+                throw new IOException("Could not open the Downloads file");
+            }
+            try (InputStream input = new FileInputStream(source);
+                 java.io.OutputStream stream = output) {
+                copyStream(input, stream);
+            }
+            ContentValues ready = new ContentValues();
+            ready.put(MediaStore.Downloads.IS_PENDING, 0);
+            getContentResolver().update(destination, ready, null, null);
+        } catch (Exception error) {
+            getContentResolver().delete(destination, null, null);
+            if (error instanceof IOException) {
+                throw (IOException) error;
+            }
+            throw new IOException(error.getMessage(), error);
+        }
+    }
+
+    private File uniqueDownloadFile(File directory, String name) {
+        File destination = new File(directory, name);
+        if (!destination.exists()) {
+            return destination;
+        }
+        String base = name.toLowerCase(Locale.US).endsWith(".apk")
+                ? name.substring(0, name.length() - 4) : name;
+        int index = 1;
+        do {
+            destination = new File(directory, base + "-" + index + ".apk");
+            index++;
+        } while (destination.exists());
+        return destination;
+    }
+
+    private void copyFile(File source, File destination) throws IOException {
+        try (InputStream input = new FileInputStream(source);
+             FileOutputStream output = new FileOutputStream(destination)) {
+            copyStream(input, output);
+        }
+    }
+
+    private void copyStream(InputStream input, java.io.OutputStream output) throws IOException {
+        byte[] buffer = new byte[16 * 1024];
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            output.write(buffer, 0, read);
         }
     }
 

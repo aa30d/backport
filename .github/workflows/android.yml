@@ -94,6 +94,10 @@ jobs:
             echo "::error title=apksigner verification::$compact_output"
             exit "$verify_status"
           fi
+          zipalign="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign \
+            | sort -V | tail -n 1)"
+          test -n "$zipalign"
+          "$zipalign" -c -v 4 /tmp/backport-v1-real/signed.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

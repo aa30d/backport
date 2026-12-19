@@ -22,6 +22,10 @@
     <string name="change_settings">Change settings</string>
     <string name="install_apk">Install patched APK</string>
     <string name="share_apk">Share patched APK</string>
+    <string name="save_to_downloads">Save to Downloads</string>
+    <string name="saved_to_downloads">Saved to Downloads.</string>
+    <string name="save_failed">Could not save APK: %1$s</string>
+    <string name="storage_permission_required">Storage permission is required to save to Downloads.</string>
     <string name="ready">Choose an APK, pick a version, then tap Patch APK.</string>
     <string name="opening_file">Opening APK…</string>
     <string name="patching">Patching and signing…</string>

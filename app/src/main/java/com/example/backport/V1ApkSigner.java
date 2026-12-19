@@ -6,6 +6,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigInteger;
 import java.nio.charset.Charset;
 import java.security.MessageDigest;
@@ -46,7 +47,8 @@ final class V1ApkSigner {
 
         try (ZipFile zip = new ZipFile(inputApk);
              FileOutputStream fileOutput = new FileOutputStream(outputApk);
-             ZipOutputStream output = new ZipOutputStream(fileOutput)) {
+             CountingOutputStream countedOutput = new CountingOutputStream(fileOutput);
+             ZipOutputStream output = new ZipOutputStream(countedOutput)) {
             java.util.Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
@@ -81,6 +83,7 @@ final class V1ApkSigner {
                     replacement.setCompressedSize(entry.getCompressedSize() >= 0
                             ? entry.getCompressedSize() : entry.getSize());
                     replacement.setCrc(entry.getCrc());
+                    replacement.setExtra(alignmentExtra(countedOutput.getCount(), name));
                 } else {
                     replacement.setMethod(ZipEntry.DEFLATED);
                 }
@@ -303,6 +306,23 @@ final class V1ApkSigner {
         output.closeEntry();
     }
 
+    /** Adds a valid ZIP padding field so uncompressed APK entries stay 4-byte aligned. */
+    private static byte[] alignmentExtra(long localHeaderOffset, String name) {
+        int nameLength = name.getBytes(UTF_8).length;
+        int remainder = (int) ((localHeaderOffset + 30L + nameLength) & 3L);
+        int dataLength = (4 - remainder) & 3;
+        if (dataLength == 0) {
+            return null;
+        }
+        byte[] extra = new byte[4 + dataLength];
+        // Header ID 0 is the ZIP padding field; its payload is intentionally empty data.
+        extra[0] = 0;
+        extra[1] = 0;
+        extra[2] = (byte) dataLength;
+        extra[3] = (byte) (dataLength >>> 8);
+        return extra;
+    }
+
     private static void deleteOutput(File file) {
         if (file.exists() && !file.delete()) {
             file.deleteOnExit();
@@ -397,6 +417,41 @@ final class V1ApkSigner {
         EntryDigest(String name, byte[] digest) {
             this.name = name;
             this.digest = digest;
+        }
+    }
+
+    private static final class CountingOutputStream extends OutputStream {
+        private final OutputStream delegate;
+        private long count;
+
+        CountingOutputStream(OutputStream delegate) {
+            this.delegate = delegate;
+        }
+
+        long getCount() {
+            return count;
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            delegate.write(value);
+            count++;
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            delegate.write(bytes, offset, length);
+            count += length;
+        }
+
+        @Override
+        public void flush() throws IOException {
+            delegate.flush();
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
         }
     }
 }

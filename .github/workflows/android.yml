@@ -138,9 +138,9 @@ jobs:
             echo "::error title=aapt2 manifest validation::$compact_output"
             exit "$badging_status"
           fi
-          if ! printf '%s\n' "$badging" | grep -q "sdkVersion:'18'"; then
+          if ! printf '%s\n' "$badging" | grep -q "minSdkVersion:'18'"; then
             compact_output="$(printf '%s' "$badging" | tr '\n' ' ' | cut -c 1-4000)"
-            echo "::error title=Manifest min SDK::aapt2 did not report sdkVersion 18: $compact_output"
+            echo "::error title=Manifest min SDK::aapt2 did not report minSdkVersion 18: $compact_output"
             exit 1
           fi
 

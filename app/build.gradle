@@ -11,6 +11,7 @@ android {
         applicationId "com.example.backport"
         minSdk 18
         targetSdk 35
+        multiDexEnabled true
         versionCode 1
         versionName "1.0"
     }

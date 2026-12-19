@@ -87,8 +87,7 @@ final class V1ApkSigner {
                     replacement.setCompressedSize(entry.getCompressedSize() >= 0
                             ? entry.getCompressedSize() : entry.getSize());
                     replacement.setCrc(entry.getCrc());
-                    replacement.setExtra(alignmentExtra(countedOutput.getCount(), name,
-                            originalExtra));
+                    replacement.setExtra(alignmentExtra(countedOutput.getCount(), name));
                 } else {
                     replacement.setMethod(ZipEntry.DEFLATED);
                 }
@@ -311,26 +310,25 @@ final class V1ApkSigner {
         output.closeEntry();
     }
 
-    /** Adds a valid ZIP padding field so uncompressed APK entries stay 4-byte aligned. */
-    private static byte[] alignmentExtra(long localHeaderOffset, String name,
-                                         byte[] originalExtra) {
+    /** Writes Android's well-formed alignment field for uncompressed APK entries. */
+    private static byte[] alignmentExtra(long localHeaderOffset, String name) {
+        final int alignment = 4;
+        final int headerSize = 30;
+        final int fieldHeaderSize = 4;
+        final int alignmentValueSize = 2;
         int nameLength = name.getBytes(UTF_8).length;
-        int originalLength = originalExtra == null ? 0 : originalExtra.length;
-        int remainder = (int) ((localHeaderOffset + 30L + nameLength + originalLength) & 3L);
-        int dataLength = (4 - remainder) & 3;
-        if (dataLength == 0) {
-            return originalExtra;
-        }
-        byte[] extra = new byte[originalLength + 4 + dataLength];
-        if (originalLength > 0) {
-            System.arraycopy(originalExtra, 0, extra, 0, originalLength);
-        }
-        int offset = originalLength;
-        // Header ID 0 is the ZIP padding field; its payload is intentionally empty data.
-        extra[offset] = 0;
-        extra[offset + 1] = 0;
-        extra[offset + 2] = (byte) dataLength;
-        extra[offset + 3] = (byte) (dataLength >>> 8);
+        long dataOffsetWithoutExtra = localHeaderOffset + headerSize + nameLength;
+        int padding = (int) ((alignment - (dataOffsetWithoutExtra
+                + fieldHeaderSize + alignmentValueSize) % alignment) % alignment);
+        byte[] extra = new byte[fieldHeaderSize + alignmentValueSize + padding];
+        // Android's alignment field ID is 0xd935, little-endian.
+        extra[0] = 0x35;
+        extra[1] = (byte) 0xd9;
+        int fieldSize = alignmentValueSize + padding;
+        extra[2] = (byte) fieldSize;
+        extra[3] = (byte) (fieldSize >>> 8);
+        extra[4] = (byte) alignment;
+        extra[5] = (byte) (alignment >>> 8);
         return extra;
     }
 

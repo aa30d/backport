@@ -142,9 +142,11 @@ final class V2ApkSigner {
         }
         byte[] publicKey = certificate.getPublicKey().getEncoded();
 
+        ByteArrayOutputStream digestEntry = new ByteArrayOutputStream();
+        digestEntry.write(uint32(RSA_PKCS1_V1_5_WITH_SHA256));
+        writeLengthPrefixed(digestEntry, contentDigest);
         ByteArrayOutputStream digests = new ByteArrayOutputStream();
-        digests.write(uint32(RSA_PKCS1_V1_5_WITH_SHA256));
-        writeLengthPrefixed(digests, contentDigest);
+        writeLengthPrefixed(digests, digestEntry.toByteArray());
 
         ByteArrayOutputStream certificates = new ByteArrayOutputStream();
         writeLengthPrefixed(certificates, certificateBytes);

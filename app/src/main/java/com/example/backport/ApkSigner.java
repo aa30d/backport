@@ -1,8 +1,6 @@
 package com.example.backport;
 
 import android.content.Context;
-import android.os.Build;
-
 import com.android.apksig.ApkSigner.Builder;
 
 import java.io.ByteArrayInputStream;
@@ -45,7 +43,7 @@ public final class ApkSigner {
     private ApkSigner() {
     }
 
-    public static void sign(Context context, File unsignedApk, File signedApk)
+    public static void sign(Context context, File unsignedApk, File signedApk, int minSdkVersion)
             throws Exception {
         SigningIdentity identity = SigningIdentity.loadOrCreate(context);
         List<X509Certificate> certificates = Collections.singletonList(identity.certificate);
@@ -57,7 +55,7 @@ public final class ApkSigner {
                 Collections.singletonList(signerConfig))
                 .setInputApk(unsignedApk)
                 .setOutputApk(signedApk)
-                .setMinSdkVersion(Build.VERSION_CODES.JELLY_BEAN_MR2)
+                .setMinSdkVersion(Math.max(1, minSdkVersion))
                 .setV1SigningEnabled(true)
                 .setV2SigningEnabled(true)
                 .setV3SigningEnabled(false)
@@ -174,8 +172,6 @@ public final class ApkSigner {
     private static final class SelfSignedCertificate {
         private static final byte[] SHA256_WITH_RSA =
                 algorithmIdentifier(new int[]{1, 2, 840, 113549, 1, 1, 11});
-        private static final byte[] RSA_ENCRYPTION =
-                algorithmIdentifier(new int[]{1, 2, 840, 113549, 1, 1, 1});
 
         private SelfSignedCertificate() {
         }

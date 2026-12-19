@@ -38,7 +38,7 @@ public final class ApkArchivePatcher {
                 safeBaseName + "-backport-" + System.currentTimeMillis() + ".apk");
         try {
             rewriteArchive(inputApk, unsigned, minSdk);
-            ApkSigner.sign(context, unsigned, signed);
+            ApkSigner.sign(context, unsigned, signed, minSdk);
             return signed;
         } finally {
             // The unsigned archive is only an intermediate and must not be shared.

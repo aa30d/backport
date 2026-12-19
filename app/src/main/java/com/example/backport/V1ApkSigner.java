@@ -144,9 +144,6 @@ final class V1ApkSigner {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         header(output, "Signature-Version", "1.0");
         header(output, "Created-By", "Backport");
-        // This protects the v1 signature from being silently preferred after a
-        // v2 block is stripped on Android versions which understand both.
-        header(output, "X-Android-APK-Signed", "2");
         header(output, digestName + "-Manifest", base64(digest(digestAlgorithm, manifest)));
         header(output, mainDigestName, base64(digest(digestAlgorithm, mainSection)));
         output.write('\r');

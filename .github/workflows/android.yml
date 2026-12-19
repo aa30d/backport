@@ -61,7 +61,12 @@ jobs:
           set -e
           cat /tmp/backport-gradle.log
           if [ "$build_status" -ne 0 ]; then
-            compact_output="$(tail -n 80 /tmp/backport-gradle.log | tr '\n' ' ' | cut -c 1-4000)"
+            diagnostics="$(grep -E -A 5 -B 3 'error:|What went wrong|Execution failed|Could not' \
+              /tmp/backport-gradle.log | tail -n 80)"
+            if [ -z "$diagnostics" ]; then
+              diagnostics="$(tail -n 80 /tmp/backport-gradle.log)"
+            fi
+            compact_output="$(printf '%s' "$diagnostics" | tr '\n' ' ' | cut -c 1-4000)"
             echo "::error title=Gradle build::$compact_output"
             exit "$build_status"
           fi

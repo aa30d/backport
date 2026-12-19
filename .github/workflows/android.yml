@@ -64,7 +64,8 @@ jobs:
             app/src/main/java/com/example/backport/V1ApkSigner.java \
             tools/V1SignerSmokeTest.java
           java -cp /tmp/backport-v1-real com.example.backport.V1SignerSmokeTest \
-            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk \
+            /tmp/backport-v1-real/signed.apk
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner \
             | sort -V | tail -n 1)"
           test -n "$apksigner"

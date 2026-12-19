@@ -22,7 +22,8 @@ public final class V1SignerSmokeTest {
         File keystore = new File(directory, "smoke.jks");
         File input = args.length == 0
                 ? new File(directory, "unsigned.apk") : new File(args[0]);
-        File output = new File(directory, "signed.apk");
+        File output = args.length > 1
+                ? new File(args[1]) : new File(directory, "signed.apk");
         try {
             runKeytool(keystore);
             KeyStore store = KeyStore.getInstance("JKS");

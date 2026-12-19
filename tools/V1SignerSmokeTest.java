@@ -36,6 +36,10 @@ public final class V1SignerSmokeTest {
             X509Certificate certificate = (X509Certificate) store.getCertificate("backport");
             if (args.length == 0) {
                 createUnsignedApk(input);
+            } else {
+                File rewritten = new File(directory, "rewritten.apk");
+                ApkArchivePatcher.rewriteForTest(input, rewritten, 18);
+                input = rewritten;
             }
             V1ApkSigner.sign(input, v1Output, privateKey, certificate, 18);
             if (args.length > 0) {

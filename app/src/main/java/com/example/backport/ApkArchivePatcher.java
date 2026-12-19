@@ -9,6 +9,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -53,6 +54,12 @@ public final class ApkArchivePatcher {
         return lower.endsWith(".apk") ? name.substring(0, name.length() - 4) : name;
     }
 
+    /** Host-test hook; production callers use patchAndSign below. */
+    static void rewriteForTest(File inputApk, File outputApk, int minSdk)
+            throws IOException {
+        rewriteArchive(inputApk, outputApk, minSdk);
+    }
+
     private static void rewriteArchive(File inputApk, File outputApk, int minSdk)
             throws IOException {
         boolean foundManifest = false;
@@ -75,12 +82,20 @@ public final class ApkArchivePatcher {
                 if (entry.getTime() >= 0) {
                     replacement.setTime(entry.getTime());
                 }
+                if (entry.getExtra() != null) {
+                    replacement.setExtra(entry.getExtra());
+                }
 
                 if (MANIFEST.equals(name)) {
                     foundManifest = true;
                     byte[] originalManifest = readAll(zip.getInputStream(entry));
                     byte[] patchedManifest = BinaryXmlManifestPatcher.patch(originalManifest, minSdk);
-                    replacement.setMethod(ZipEntry.DEFLATED);
+                    CRC32 crc = new CRC32();
+                    crc.update(patchedManifest);
+                    replacement.setMethod(ZipEntry.STORED);
+                    replacement.setSize(patchedManifest.length);
+                    replacement.setCompressedSize(patchedManifest.length);
+                    replacement.setCrc(crc.getValue());
                     output.putNextEntry(replacement);
                     output.write(patchedManifest);
                     output.closeEntry();

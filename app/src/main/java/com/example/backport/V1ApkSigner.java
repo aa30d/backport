@@ -68,6 +68,10 @@ final class V1ApkSigner {
                 if (entry.getTime() >= 0) {
                     replacement.setTime(entry.getTime());
                 }
+                byte[] originalExtra = entry.getExtra();
+                if (originalExtra != null) {
+                    replacement.setExtra(originalExtra);
+                }
                 boolean directory = entry.isDirectory() || name.endsWith("/");
                 if (directory) {
                     output.putNextEntry(replacement);
@@ -83,7 +87,8 @@ final class V1ApkSigner {
                     replacement.setCompressedSize(entry.getCompressedSize() >= 0
                             ? entry.getCompressedSize() : entry.getSize());
                     replacement.setCrc(entry.getCrc());
-                    replacement.setExtra(alignmentExtra(countedOutput.getCount(), name));
+                    replacement.setExtra(alignmentExtra(countedOutput.getCount(), name,
+                            originalExtra));
                 } else {
                     replacement.setMethod(ZipEntry.DEFLATED);
                 }
@@ -307,19 +312,25 @@ final class V1ApkSigner {
     }
 
     /** Adds a valid ZIP padding field so uncompressed APK entries stay 4-byte aligned. */
-    private static byte[] alignmentExtra(long localHeaderOffset, String name) {
+    private static byte[] alignmentExtra(long localHeaderOffset, String name,
+                                         byte[] originalExtra) {
         int nameLength = name.getBytes(UTF_8).length;
-        int remainder = (int) ((localHeaderOffset + 30L + nameLength) & 3L);
+        int originalLength = originalExtra == null ? 0 : originalExtra.length;
+        int remainder = (int) ((localHeaderOffset + 30L + nameLength + originalLength) & 3L);
         int dataLength = (4 - remainder) & 3;
         if (dataLength == 0) {
-            return null;
+            return originalExtra;
         }
-        byte[] extra = new byte[4 + dataLength];
+        byte[] extra = new byte[originalLength + 4 + dataLength];
+        if (originalLength > 0) {
+            System.arraycopy(originalExtra, 0, extra, 0, originalLength);
+        }
+        int offset = originalLength;
         // Header ID 0 is the ZIP padding field; its payload is intentionally empty data.
-        extra[0] = 0;
-        extra[1] = 0;
-        extra[2] = (byte) dataLength;
-        extra[3] = (byte) (dataLength >>> 8);
+        extra[offset] = 0;
+        extra[offset + 1] = 0;
+        extra[offset + 2] = (byte) dataLength;
+        extra[offset + 3] = (byte) (dataLength >>> 8);
         return extra;
     }
 

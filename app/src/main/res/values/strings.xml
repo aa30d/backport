@@ -29,7 +29,6 @@
     <string name="ready">Choose an APK, pick a version, then tap Patch APK.</string>
     <string name="opening_file">Opening APK…</string>
     <string name="patching">Patching and signing…</string>
-    <string name="patching_short">PATCH…</string>
     <string name="done">Done! Your patched APK is ready.</string>
     <string name="patch_success">APK patched successfully</string>
     <string name="minimum_changed">Minimum version is now %1$s.</string>
@@ -41,8 +40,5 @@
     <string name="choose_file_first">Choose an APK first.</string>
     <string name="install_title">Install patched APK</string>
     <string name="share_title">Share patched APK</string>
-    <string name="action_installing">Opening installer…</string>
-    <string name="action_sharing">Ready to share…</string>
-    <string name="signer_footer">Signer: BACKPORT</string>
     <string name="unsupported_manifest">The APK manifest could not be patched.</string>
 </resources>

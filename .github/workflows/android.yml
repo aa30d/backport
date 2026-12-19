@@ -41,9 +41,24 @@ jobs:
 
       - name: Test portable v1 signer
         run: |
+          mkdir -p /tmp/backport-android-stub/android/content
+          cat > /tmp/backport-android-stub/android/content/Context.java <<'EOF'
+          package android.content;
+
+          import java.io.File;
+
+          public class Context {
+              public File getCacheDir() { throw new UnsupportedOperationException(); }
+              public File getFilesDir() { throw new UnsupportedOperationException(); }
+          }
+          EOF
           rm -rf /tmp/backport-v1-smoke
           mkdir -p /tmp/backport-v1-smoke
           javac -d /tmp/backport-v1-smoke \
+            /tmp/backport-android-stub/android/content/Context.java \
+            app/src/main/java/com/example/backport/BinaryXmlManifestPatcher.java \
+            app/src/main/java/com/example/backport/ApkArchivePatcher.java \
+            app/src/main/java/com/example/backport/ApkSigner.java \
             app/src/main/java/com/example/backport/V1ApkSigner.java \
             app/src/main/java/com/example/backport/V2ApkSigner.java \
             tools/V1SignerSmokeTest.java
@@ -76,6 +91,10 @@ jobs:
           rm -rf /tmp/backport-v1-real
           mkdir -p /tmp/backport-v1-real
           javac -d /tmp/backport-v1-real \
+            /tmp/backport-android-stub/android/content/Context.java \
+            app/src/main/java/com/example/backport/BinaryXmlManifestPatcher.java \
+            app/src/main/java/com/example/backport/ApkArchivePatcher.java \
+            app/src/main/java/com/example/backport/ApkSigner.java \
             app/src/main/java/com/example/backport/V1ApkSigner.java \
             app/src/main/java/com/example/backport/V2ApkSigner.java \
             tools/V1SignerSmokeTest.java

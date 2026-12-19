@@ -29,7 +29,6 @@
     <string name="ready">یک APK انتخاب کنید، نسخه را برگزینید و سپس روی پچ کردن بزنید.</string>
     <string name="opening_file">در حال باز کردن APK…</string>
     <string name="patching">در حال پچ و امضای دوباره…</string>
-    <string name="patching_short">پچ…</string>
     <string name="done">تمام شد! APK پچ‌شده آماده است.</string>
     <string name="patch_success">APK با موفقیت پچ شد</string>
     <string name="minimum_changed">حداقل نسخه اکنون %1$s است.</string>
@@ -41,8 +40,5 @@
     <string name="choose_file_first">ابتدا یک APK انتخاب کنید.</string>
     <string name="install_title">نصب APK پچ‌شده</string>
     <string name="share_title">اشتراک‌گذاری APK پچ‌شده</string>
-    <string name="action_installing">در حال باز کردن نصب‌کننده…</string>
-    <string name="action_sharing">برای اشتراک‌گذاری آماده است…</string>
-    <string name="signer_footer">امضاکننده: BACKPORT</string>
     <string name="unsupported_manifest">مانیفست APK قابل پچ کردن نیست.</string>
 </resources>

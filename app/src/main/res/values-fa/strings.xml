@@ -4,6 +4,11 @@
     <string name="welcome">نسخهٔ اندروید لازم برای اجرای APK را کمتر کنید</string>
     <string name="apk_file_label">فایل APK</string>
     <string name="choose_apk">انتخاب APK</string>
+    <string name="choose_installed_apk">انتخاب برنامهٔ نصب‌شده</string>
+    <string name="choose_installed_title">برنامه‌های نصب‌شده</string>
+    <string name="cancel">لغو</string>
+    <string name="loading_apps">در حال بارگذاری برنامه‌های نصب‌شده…</string>
+    <string name="no_installed_apps">APK برنامهٔ نصب‌شده‌ای در دسترس نیست.</string>
     <string name="selected_none">هنوز APK انتخاب نشده است</string>
     <string name="apk_icon_description">فایل APK</string>
     <string name="step_file">مرحلهٔ ۱ از ۲</string>

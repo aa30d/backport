@@ -4,6 +4,11 @@
     <string name="welcome">Make an APK work on an older Android version</string>
     <string name="apk_file_label">APK file</string>
     <string name="choose_apk">Choose an APK</string>
+    <string name="choose_installed_apk">Choose an installed app</string>
+    <string name="choose_installed_title">Installed applications</string>
+    <string name="cancel">Cancel</string>
+    <string name="loading_apps">Loading installed applications…</string>
+    <string name="no_installed_apps">No installed application APKs are available.</string>
     <string name="selected_none">No APK selected yet</string>
     <string name="apk_icon_description">APK file</string>
     <string name="step_file">Step 1 of 2</string>

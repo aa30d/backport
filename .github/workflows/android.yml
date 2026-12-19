@@ -56,6 +56,21 @@ jobs:
             -PreleaseKeyAlias=backport-ci \
             -PreleaseKeyPassword=backport-ci-password
 
+      - name: Test v1 signer against a real APK
+        run: |
+          rm -rf /tmp/backport-v1-real
+          mkdir -p /tmp/backport-v1-real
+          javac -d /tmp/backport-v1-real \
+            app/src/main/java/com/example/backport/V1ApkSigner.java \
+            tools/V1SignerSmokeTest.java
+          java -cp /tmp/backport-v1-real com.example.backport.V1SignerSmokeTest \
+            app/build/outputs/apk/debug/app-debug.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner \
+            | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          "$apksigner" verify --verbose --min-sdk-version 18 \
+            /tmp/backport-v1-real/signed.apk
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

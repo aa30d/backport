@@ -237,7 +237,9 @@ final class V1ApkSigner {
             if (!firstLine) {
                 output.write(' ');
             }
-            int limit = firstLine ? 70 : 71;
+            // A manifest line is at most 72 bytes including CRLF. Continuation
+            // lines spend one byte on their leading space.
+            int limit = 70;
             int length = Math.min(limit, bytes.length - offset);
             // Do not split a UTF-8 continuation byte between manifest lines.
             while (length > 0 && offset + length < bytes.length

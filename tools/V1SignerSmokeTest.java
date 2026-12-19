@@ -20,7 +20,8 @@ public final class V1SignerSmokeTest {
     public static void main(String[] args) throws Exception {
         File directory = Files.createTempDirectory("backport-v1-smoke").toFile();
         File keystore = new File(directory, "smoke.jks");
-        File input = new File(directory, "unsigned.apk");
+        File input = args.length == 0
+                ? new File(directory, "unsigned.apk") : new File(args[0]);
         File output = new File(directory, "signed.apk");
         try {
             runKeytool(keystore);
@@ -31,7 +32,9 @@ public final class V1SignerSmokeTest {
             PrivateKey privateKey = (PrivateKey) store.getKey("backport",
                     "changeit".toCharArray());
             X509Certificate certificate = (X509Certificate) store.getCertificate("backport");
-            createUnsignedApk(input);
+            if (args.length == 0) {
+                createUnsignedApk(input);
+            }
             V1ApkSigner.sign(input, output, privateKey, certificate, 18);
             verifyWithJarSigner(output);
             System.out.println("V1 signer smoke test passed");

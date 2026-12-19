@@ -1,12 +1,14 @@
 package com.example.backport;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -20,19 +22,25 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
+import android.widget.ListView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -51,6 +59,7 @@ public final class MainActivity extends Activity {
     private int page = PAGE_SELECTION;
     private int patchState = PATCH_LOADING;
     private boolean copying;
+    private boolean loadingInstalledApps;
     private boolean patching;
     private int selectedMinSdk;
     private File selectedApk;
@@ -62,6 +71,7 @@ public final class MainActivity extends Activity {
     private String actionMessage;
 
     private Button chooseButton;
+    private Button chooseInstalledButton;
     private Button patchButton;
     private Spinner sdkSpinner;
 
@@ -110,7 +120,7 @@ public final class MainActivity extends Activity {
 
         chooseButton = button(getString(R.string.choose_apk), COLOR_EMERALD_LIGHT,
                 COLOR_DARK_GREEN, 18, 999);
-        chooseButton.setEnabled(!copying);
+        chooseButton.setEnabled(!copying && !loadingInstalledApps);
         chooseButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -118,6 +128,17 @@ public final class MainActivity extends Activity {
             }
         });
         content.addView(chooseButton, margins(0, 0, 0, dp(10)));
+
+        chooseInstalledButton = button(getString(R.string.choose_installed_apk),
+                COLOR_EMERALD_PALE, COLOR_DARK_GREEN, 16, 999);
+        chooseInstalledButton.setEnabled(!copying && !loadingInstalledApps);
+        chooseInstalledButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                chooseInstalledApp();
+            }
+        });
+        content.addView(chooseInstalledButton, margins(0, 0, 0, dp(10)));
 
         if (selectedName != null) {
             content.addView(apkRow(selectedName), margins(0, 0, 0, dp(24)));
@@ -127,6 +148,9 @@ public final class MainActivity extends Activity {
 
         if (copying) {
             content.addView(messageText(getString(R.string.opening_file), COLOR_MUTED),
+                    margins(0, 0, 0, dp(16)));
+        } else if (loadingInstalledApps) {
+            content.addView(messageText(getString(R.string.loading_apps), COLOR_MUTED),
                     margins(0, 0, 0, dp(16)));
         } else if (selectionError != null) {
             content.addView(errorMessage(selectionError), margins(0, 0, 0, dp(16)));
@@ -371,6 +395,121 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void chooseInstalledApp() {
+        if (loadingInstalledApps) {
+            return;
+        }
+        loadingInstalledApps = true;
+        selectionError = null;
+        showSelectionPage();
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                final List<InstalledApp> apps = installedApps();
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        loadingInstalledApps = false;
+                        if (apps.isEmpty()) {
+                            selectionError = getString(R.string.no_installed_apps);
+                            showSelectionPage();
+                        } else {
+                            showInstalledAppDialog(apps);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private List<InstalledApp> installedApps() {
+        PackageManager packageManager = getPackageManager();
+        List<InstalledApp> apps = new ArrayList<InstalledApp>();
+        for (ApplicationInfo applicationInfo : packageManager.getInstalledApplications(0)) {
+            if ((applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                    && (applicationInfo.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) {
+                continue;
+            }
+            if (applicationInfo.sourceDir == null || !applicationInfo.sourceDir.toLowerCase()
+                    .endsWith(".apk")) {
+                continue;
+            }
+            CharSequence appLabel = applicationInfo.loadLabel(packageManager);
+            String label = appLabel == null ? "" : appLabel.toString();
+            if (TextUtils.isEmpty(label)) {
+                label = applicationInfo.packageName;
+            }
+            apps.add(new InstalledApp(label, applicationInfo.packageName,
+                    applicationInfo.sourceDir, applicationInfo.loadIcon(packageManager)));
+        }
+        Collections.sort(apps, new Comparator<InstalledApp>() {
+            @Override
+            public int compare(InstalledApp left, InstalledApp right) {
+                return left.label.compareToIgnoreCase(right.label);
+            }
+        });
+        return apps;
+    }
+
+    private void showInstalledAppDialog(final List<InstalledApp> apps) {
+        final ListView list = new ListView(this);
+        list.setAdapter(new InstalledAppAdapter(apps));
+        int horizontal = dp(8);
+        list.setPadding(horizontal, dp(8), horizontal, dp(8));
+        list.setClipToPadding(false);
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.choose_installed_title)
+                .setView(list)
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                InstalledApp app = apps.get(position);
+                dialog.dismiss();
+                acceptInstalledApp(app);
+            }
+        });
+        dialog.show();
+    }
+
+    private void acceptInstalledApp(final InstalledApp app) {
+        selectedApk = null;
+        patchedApk = null;
+        selectedIcon = app.icon;
+        selectedName = app.label;
+        selectionError = null;
+        actionMessage = null;
+        copying = true;
+        showSelectionPage();
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final File copied = copyFileToCache(new File(app.sourcePath));
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            selectedApk = copied;
+                            copying = false;
+                            selectionError = null;
+                            showSelectionPage();
+                        }
+                    });
+                } catch (final Exception error) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            copying = false;
+                            selectionError = rootCauseMessage(error);
+                            showSelectionPage();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
     private void acceptInputUri(final Uri uri) {
         selectedApk = null;
         patchedApk = null;
@@ -421,6 +560,31 @@ public final class MainActivity extends Activity {
             if (input == null) {
                 throw new IOException("Could not read the selected file");
             }
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+        } catch (Exception error) {
+            if (destination.exists()) {
+                destination.delete();
+            }
+            if (error instanceof IOException) {
+                throw (IOException) error;
+            }
+            throw new IOException(error.getMessage(), error);
+        }
+        return destination;
+    }
+
+    private File copyFileToCache(File source) throws IOException {
+        File inputDirectory = new File(getCacheDir(), "input");
+        if (!inputDirectory.exists() && !inputDirectory.mkdirs()) {
+            throw new IOException("Could not create the input folder");
+        }
+        File destination = File.createTempFile("installed-", ".apk", inputDirectory);
+        try (InputStream input = new FileInputStream(source);
+             FileOutputStream output = new FileOutputStream(destination)) {
             byte[] buffer = new byte[16 * 1024];
             int read;
             while ((read = input.read(buffer)) != -1) {
@@ -785,6 +949,99 @@ public final class MainActivity extends Activity {
             case 36: return "16";
             case 37: return "17";
             default: return String.valueOf(api);
+        }
+    }
+
+    private static final class InstalledApp {
+        final String label;
+        final String packageName;
+        final String sourcePath;
+        final Drawable icon;
+
+        InstalledApp(String label, String packageName, String sourcePath, Drawable icon) {
+            this.label = label;
+            this.packageName = packageName;
+            this.sourcePath = sourcePath;
+            this.icon = icon;
+        }
+    }
+
+    private final class InstalledAppAdapter extends BaseAdapter {
+        private final List<InstalledApp> apps;
+
+        InstalledAppAdapter(List<InstalledApp> apps) {
+            this.apps = apps;
+        }
+
+        @Override
+        public int getCount() {
+            return apps.size();
+        }
+
+        @Override
+        public InstalledApp getItem(int position) {
+            return apps.get(position);
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            AppRowHolder holder;
+            LinearLayout row;
+            if (convertView == null) {
+                row = horizontal();
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setMinimumHeight(dp(72));
+                row.setPadding(dp(8), dp(8), dp(8), dp(8));
+
+                ImageView icon = new ImageView(MainActivity.this);
+                icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                row.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+                LinearLayout text = vertical();
+                text.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                textParams.leftMargin = dp(12);
+                row.addView(text, textParams);
+
+                TextView name = heading("", 15, COLOR_DARK_TEXT);
+                name.setSingleLine(true);
+                text.addView(name, matchWrap(2));
+                TextView packageName = messageText("", COLOR_MUTED);
+                packageName.setTextSize(11);
+                packageName.setSingleLine(true);
+                packageName.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                text.addView(packageName);
+
+                holder = new AppRowHolder(icon, name, packageName);
+                row.setTag(holder);
+            } else {
+                row = (LinearLayout) convertView;
+                holder = (AppRowHolder) row.getTag();
+            }
+
+            InstalledApp app = getItem(position);
+            holder.icon.setImageDrawable(app.icon);
+            holder.name.setText(app.label);
+            holder.packageName.setText(app.packageName);
+            return row;
+        }
+    }
+
+    private static final class AppRowHolder {
+        final ImageView icon;
+        final TextView name;
+        final TextView packageName;
+
+        AppRowHolder(ImageView icon, TextView name, TextView packageName) {
+            this.icon = icon;
+            this.name = name;
+            this.packageName = packageName;
         }
     }
 

@@ -128,9 +128,20 @@ jobs:
           aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 \
             | sort -V | tail -n 1)"
           test -n "$aapt2"
-          badging="$($aapt2 dump badging /tmp/backport-apksig-real/signed.apk)"
+          set +e
+          badging="$($aapt2 dump badging /tmp/backport-apksig-real/signed.apk 2>&1)"
+          badging_status=$?
+          set -e
           printf '%s\n' "$badging"
-          printf '%s\n' "$badging" | grep -q "sdkVersion:'18'"
+          if [ "$badging_status" -ne 0 ]; then
+            compact_output="$(printf '%s' "$badging" | tr '\n' ' ' | cut -c 1-4000)"
+            echo "::error title=aapt2 manifest validation::$compact_output"
+            exit "$badging_status"
+          fi
+          if ! printf '%s\n' "$badging" | grep -q "sdkVersion:'18'"; then
+            echo "::error title=Manifest min SDK::aapt2 did not report sdkVersion 18"
+            exit 1
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

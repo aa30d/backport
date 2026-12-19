@@ -405,19 +405,30 @@ public final class MainActivity extends Activity {
         worker.execute(new Runnable() {
             @Override
             public void run() {
-                final List<InstalledApp> apps = installedApps();
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        loadingInstalledApps = false;
-                        if (apps.isEmpty()) {
-                            selectionError = getString(R.string.no_installed_apps);
-                            showSelectionPage();
-                        } else {
-                            showInstalledAppDialog(apps);
+                try {
+                    final List<InstalledApp> apps = installedApps();
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            loadingInstalledApps = false;
+                            if (apps.isEmpty()) {
+                                selectionError = getString(R.string.no_installed_apps);
+                                showSelectionPage();
+                            } else {
+                                showInstalledAppDialog(apps);
+                            }
                         }
-                    }
-                });
+                    });
+                } catch (final Exception error) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            loadingInstalledApps = false;
+                            selectionError = rootCauseMessage(error);
+                            showSelectionPage();
+                        }
+                    });
+                }
             }
         });
     }

@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -642,7 +643,7 @@ public final class MainActivity extends Activity {
         button.setPadding(dp(18), dp(13), dp(18), dp(13));
         button.setMinHeight(0);
         button.setMinimumHeight(0);
-        button.setBackground(roundBackground(backgroundColor, dp(radius), 0));
+        button.setBackground(roundBackground(backgroundColor, dp((int) radius), 0));
         return button;
     }
 

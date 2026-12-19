@@ -43,13 +43,16 @@ final class V2ApkSigner {
         if (newCentralDirectoryOffset > 0xffffffffL) {
             throw new IOException("APK is too large for a v2 ZIP offset");
         }
-        writeUInt32LittleEndian(modifiedEocd, 16, newCentralDirectoryOffset);
+        // For the digest, the EOCD's central-directory offset is treated as
+        // pointing to the start of the signing block (the original offset).
+        // Only the EOCD written to the final ZIP points past the block.
         byte[] contentDigest = computeContentDigest(inputApk, layout, modifiedEocd,
                 layout.centralDirectoryOffset);
         byte[] signingBlock = makeSigningBlock(contentDigest, privateKey, certificate);
         if (signingBlock.length != sizeProbe.length) {
             throw new IOException("V2 signing block size changed unexpectedly");
         }
+        writeUInt32LittleEndian(modifiedEocd, 16, newCentralDirectoryOffset);
 
         File temporary = outputApk;
         boolean replaceInput = inputApk.getCanonicalPath().equals(outputApk.getCanonicalPath());

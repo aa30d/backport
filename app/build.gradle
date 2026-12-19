@@ -1,0 +1,56 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.example.backport"
+    compileSdk 35
+    def hasReleaseKey = project.findProperty("releaseStoreFile") != null
+
+    defaultConfig {
+        applicationId "com.example.backport"
+        minSdk 18
+        targetSdk 28
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            def storePath = project.findProperty("releaseStoreFile")
+            if (storePath != null) {
+                storeFile = file(storePath)
+                storePassword = project.findProperty("releaseStorePassword")
+                keyAlias = project.findProperty("releaseKeyAlias")
+                keyPassword = project.findProperty("releaseKeyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError true
+        checkReleaseBuilds true
+    }
+}
+
+dependencies {
+    // The Android signing library lets us create both old v1 and modern v2 signatures.
+    implementation "com.android.tools.build:apksig:8.7.3"
+}

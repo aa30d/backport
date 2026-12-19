@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بک‌پورت</string>
+    <string name="welcome">نسخهٔ اندروید لازم برای اجرای APK را کمتر کنید</string>
+    <string name="choose_apk">انتخاب APK</string>
+    <string name="selected_none">هنوز APK انتخاب نشده است</string>
+    <string name="minimum_sdk">حداقل نسخهٔ اندروید</string>
+    <string name="api_version">API %1$d</string>
+    <string name="patch_apk">پچ کردن APK</string>
+    <string name="install_apk">نصب APK پچ‌شده</string>
+    <string name="share_apk">اشتراک‌گذاری APK پچ‌شده</string>
+    <string name="ready">یک APK انتخاب کنید، نسخه را برگزینید و سپس روی پچ کردن بزنید.</string>
+    <string name="opening_file">در حال باز کردن APK…</string>
+    <string name="patching">در حال پچ و امضای دوباره…</string>
+    <string name="done">تمام شد! APK پچ‌شده آماده است.</string>
+    <string name="error_prefix">پچ کردن APK ممکن نشد: %1$s</string>
+    <string name="file_picker_unavailable">فایل‌منیجر در این دستگاه پیدا نشد.</string>
+    <string name="install_unavailable">نصب‌کننده‌ای برای این APK پیدا نشد.</string>
+    <string name="share_unavailable">برنامه‌ای برای اشتراک‌گذاری این APK پیدا نشد.</string>
+    <string name="choose_file_first">ابتدا یک APK انتخاب کنید.</string>
+    <string name="install_title">نصب APK پچ‌شده</string>
+    <string name="share_title">اشتراک‌گذاری APK پچ‌شده</string>
+    <string name="unsupported_manifest">مانیفست APK قابل پچ کردن نیست.</string>
+</resources>

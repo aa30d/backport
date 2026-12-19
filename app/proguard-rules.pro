@@ -1,6 +1,5 @@
-# The signing library is called directly, but it has a few internal implementation
-# classes selected by name. Keep its public signing entry points and suppress only
-# optional-provider warnings on older Android releases.
--keep class com.android.apksig.ApkSigner { *; }
--keep class com.android.apksig.ApkSigner$SignerConfig { *; }
+# Google apksig is used directly by the runtime patching flow. Keep its
+# implementation classes because the signer engine dispatches through internal
+# package classes and optional security providers on older Android releases.
+-keep class com.android.apksig.** { *; }
 -dontwarn com.android.apksig.**

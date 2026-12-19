@@ -39,31 +39,6 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Backport CI, OU=Build, O=Backport"
 
-      - name: Test portable v1 signer
-        run: |
-          mkdir -p /tmp/backport-android-stub/android/content
-          cat > /tmp/backport-android-stub/android/content/Context.java <<'EOF'
-          package android.content;
-
-          import java.io.File;
-
-          public class Context {
-              public File getCacheDir() { throw new UnsupportedOperationException(); }
-              public File getFilesDir() { throw new UnsupportedOperationException(); }
-          }
-          EOF
-          rm -rf /tmp/backport-v1-smoke
-          mkdir -p /tmp/backport-v1-smoke
-          javac -d /tmp/backport-v1-smoke \
-            /tmp/backport-android-stub/android/content/Context.java \
-            app/src/main/java/com/example/backport/BinaryXmlManifestPatcher.java \
-            app/src/main/java/com/example/backport/ApkArchivePatcher.java \
-            app/src/main/java/com/example/backport/ApkSigner.java \
-            app/src/main/java/com/example/backport/V1ApkSigner.java \
-            app/src/main/java/com/example/backport/V2ApkSigner.java \
-            tools/V1SignerSmokeTest.java
-          java -cp /tmp/backport-v1-smoke com.example.backport.V1SignerSmokeTest
-
       - name: Build APKs
         run: |
           set +e
@@ -86,30 +61,58 @@ jobs:
             exit "$build_status"
           fi
 
-      - name: Test v1 signer against a real APK
+      - name: Test patched APK with Google apksig
         run: |
-          rm -rf /tmp/backport-v1-real
-          mkdir -p /tmp/backport-v1-real
-          javac -d /tmp/backport-v1-real \
+          mkdir -p /tmp/backport-android-stub/android/content
+          cat > /tmp/backport-android-stub/android/content/Context.java <<'EOF'
+          package android.content;
+
+          import java.io.File;
+
+          public class Context {
+              private final File root;
+
+              public Context(File root) {
+                  this.root = root;
+              }
+
+              public File getCacheDir() {
+                  File directory = new File(root, "cache");
+                  directory.mkdirs();
+                  return directory;
+              }
+
+              public File getFilesDir() {
+                  File directory = new File(root, "files");
+                  directory.mkdirs();
+                  return directory;
+              }
+          }
+          EOF
+          apksig_jar="$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.android.tools.build/apksig" \
+            -type f -name 'apksig-*.jar' | sort -V | tail -n 1)"
+          test -n "$apksig_jar"
+          rm -rf /tmp/backport-apksig-real
+          mkdir -p /tmp/backport-apksig-real
+          javac -cp "$apksig_jar" -d /tmp/backport-apksig-real \
             /tmp/backport-android-stub/android/content/Context.java \
             app/src/main/java/com/example/backport/BinaryXmlManifestPatcher.java \
             app/src/main/java/com/example/backport/ApkArchivePatcher.java \
             app/src/main/java/com/example/backport/ApkSigner.java \
-            app/src/main/java/com/example/backport/V1ApkSigner.java \
-            app/src/main/java/com/example/backport/V2ApkSigner.java \
-            tools/V1SignerSmokeTest.java
-          java -cp /tmp/backport-v1-real com.example.backport.V1SignerSmokeTest \
+            tools/ApksigSmokeTest.java
+          java -cp "/tmp/backport-apksig-real:$apksig_jar" \
+            com.example.backport.ApksigSmokeTest \
             app/build/outputs/apk/debug/app-debug.apk \
-            /tmp/backport-v1-real/signed.apk
+            /tmp/backport-apksig-real/signed.apk
 
-      - name: Verify combined v1 and v2 APK with Android tooling
+      - name: Verify patched APK with Android tooling
         run: |
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner \
             | sort -V | tail -n 1)"
           test -n "$apksigner"
           set +e
           verify_output="$("$apksigner" verify --verbose --min-sdk-version 18 \
-            /tmp/backport-v1-real/signed.apk 2>&1)"
+            /tmp/backport-apksig-real/signed.apk 2>&1)"
           verify_status=$?
           set -e
           printf '%s\n' "$verify_output"
@@ -121,11 +124,11 @@ jobs:
           zipalign="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign \
             | sort -V | tail -n 1)"
           test -n "$zipalign"
-          "$zipalign" -c -v 4 /tmp/backport-v1-real/signed.apk
+          "$zipalign" -c -v 4 /tmp/backport-apksig-real/signed.apk
           aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 \
             | sort -V | tail -n 1)"
           test -n "$aapt2"
-          "$aapt2" dump badging /tmp/backport-v1-real/signed.apk
+          "$aapt2" dump badging /tmp/backport-apksig-real/signed.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

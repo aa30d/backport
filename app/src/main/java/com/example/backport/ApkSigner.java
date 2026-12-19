@@ -2,6 +2,8 @@ package com.example.backport;
 
 import android.content.Context;
 
+import java.util.Collections;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -43,20 +45,28 @@ public final class ApkSigner {
     public static void sign(Context context, File unsignedApk, File signedApk, int minSdkVersion)
             throws Exception {
         SigningIdentity identity = SigningIdentity.loadOrCreate(context);
-        // apksig's v1 implementation uses desktop sun.security PKCS#7
-        // encoders which are not available on Android. Create both signature
-        // schemes with the small platform-only encoders instead. The v2 block
-        // is inserted after v1 so Android 4.3 can still verify the JAR files.
-        File v1Apk = new File(signedApk.getPath() + ".v1");
-        try {
-            V1ApkSigner.sign(unsignedApk, v1Apk, identity.privateKey,
-                    identity.certificate, minSdkVersion);
-            V2ApkSigner.sign(v1Apk, signedApk, identity.privateKey, identity.certificate);
-        } finally {
-            if (v1Apk.exists() && !v1Apk.delete()) {
-                v1Apk.deleteOnExit();
-            }
-        }
+        com.android.apksig.ApkSigner.SignerConfig signerConfig =
+                new com.android.apksig.ApkSigner.SignerConfig.Builder(
+                        "BACKPORT",
+                        identity.privateKey,
+                        Collections.singletonList(identity.certificate))
+                        .build();
+
+        // Google apksig writes the standards-compliant v1 JAR signature and v2
+        // APK Signing Block together. Keeping both schemes enabled allows the
+        // result to install on Android 4.3 through current Android releases.
+        new com.android.apksig.ApkSigner.Builder(
+                Collections.singletonList(signerConfig))
+                .setInputApk(unsignedApk)
+                .setOutputApk(signedApk)
+                .setOtherSignersSignaturesPreserved(false)
+                .setV1SigningEnabled(true)
+                .setV2SigningEnabled(true)
+                .setV3SigningEnabled(false)
+                .setMinSdkVersion(Math.max(1, minSdkVersion))
+                .setCreatedBy("Backport")
+                .build()
+                .sign();
     }
 
     private static final class SigningIdentity {

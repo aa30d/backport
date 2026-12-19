@@ -40,25 +40,12 @@ jobs:
             -dname "CN=Backport CI, OU=Build, O=Backport"
 
       - name: Build APKs
-        id: build_apks
-        continue-on-error: true
         run: |
-          set -o pipefail
-          gradle --no-daemon --console=plain clean assembleDebug assembleRelease \
+          gradle --no-daemon clean assembleDebug assembleRelease \
             -PreleaseStoreFile="$GITHUB_WORKSPACE/.github/ci/backport-release.keystore" \
             -PreleaseStorePassword=backport-ci-password \
             -PreleaseKeyAlias=backport-ci \
-            -PreleaseKeyPassword=backport-ci-password 2>&1 | tee build.log
-
-      - name: Report Gradle failure
-        if: steps.build_apks.outcome == 'failure'
-        run: |
-          details="$(grep -E -i 'FAILURE:|What went wrong|Execution failed|Caused by:|error:|cannot find symbol|Could not' build.log | tail -30 | tr '\n' ' ')"
-          details="${details//'%'/'%25'}"
-          details="${details//$'\r'/'%0D'}"
-          details="${details//$'\n'/'%0A'}"
-          echo "::error file=app/build.gradle,line=1,title=Gradle failure::$details"
-          exit 1
+            -PreleaseKeyPassword=backport-ci-password
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
